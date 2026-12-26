@@ -1,0 +1,23 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    power_assert (3.1.1)
+    rake (13.4.2)
+    test-unit (3.8.0)
+      power_assert
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  rake
+  test-unit
+
+CHECKSUMS
+  power_assert (3.1.1) sha256=1a3acbcc0d6a9da20d95b548841073c871729a6f0b8ce3e6c66d669187144fab
+  rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
+  test-unit (3.8.0) sha256=1ceb3b2b20516084c136c22f3d560e6ed5095cf858ab71d2c5a6321112b6f082
+
+BUNDLED WITH
+  4.0.20

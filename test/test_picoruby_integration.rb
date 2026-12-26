@@ -1,0 +1,73 @@
+require "test_helper"
+
+class TestPicorubyIntegration < Test::Unit::TestCase
+  ROOT = ENV.fetch("PICORUBY_ROOT", "")
+  LIVE = ENV.fetch("LIVE_ROOT", "")
+  CJSON = ENV.fetch("CJSON_ROOT", "")
+  EXAMPLE = File.expand_path("../examples/live", __dir__)
+
+  PROGRAM = <<~'RUBY'
+    c = Counter.new(3)
+    puts Counter.add(c, 4) == Counter::OK, Counter.add(c, 101) == Counter::FULL
+    puts Counter.is_even(c), Counter.half(c), Counter.label(c, "n=", 2)
+    p Counter.label(c, "", 0)
+    puts Counter.scale(1.5, true), Counter.scale(1.5, false), Counter.counter_hash(c)
+    begin
+      Counter.add(c, "1")
+    rescue TypeError
+      puts "TypeError"
+    end
+    Counter.free(c)
+  RUBY
+  EXPECTED = "true\ntrue\nfalse\n3.5\nn=7\nnil\n3.0\n1.5\n7\nTypeError\n"
+
+  VMS = {
+    mruby: ["picoruby", <<~RUBY],
+      conf.cc.defines.concat(%w[MRB_INT64 MRB_NO_BOXING MRB_UTF8_STRING])
+      conf.picoruby(alloc_estalloc: false)
+      conf.gembox "minimum"
+      conf.gem core: "picoruby-bin-picoruby"
+    RUBY
+    mrubyc: ["femtoruby", <<~RUBY]
+      conf.cc.defines.concat(%w[PICORB_INT64 MRBC_TICK_UNIT=4 MRBC_TIMESLICE_TICK_COUNT=3 MRBC_USE_STRING_UTF8])
+      conf.femtoruby
+      conf.gembox "minimum"
+      conf.gem core: "picoruby-require"
+    RUBY
+  }.freeze
+
+  VMS.each_key do |vm|
+    define_method("test_c_code_runs_on_#{vm}") do
+      run_gem(vm, "counter", PROGRAM, EXPECTED, Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include")
+    end
+
+    define_method("test_the_live_example_runs_on_#{vm}") do
+      omit("LIVE_ROOT and CJSON_ROOT are required") if LIVE.empty? || CJSON.empty?
+      run_gem(vm, "live", File.read("#{EXAMPLE}/prog.rb"), File.read("#{EXAMPLE}/prog.out"),
+              "#{LIVE}/include/live.h", "#{EXAMPLE}/live_adapter.h", "--source", "#{LIVE}/live.c", "--source", "#{EXAMPLE}/live_adapter.c",
+              "--source", "#{CJSON}/cJSON.c", "-I", "#{LIVE}/include", "-I", CJSON, "-I", EXAMPLE)
+    end
+  end
+
+  # Writes the gem that +args+ describe, builds PicoRuby for +vm+ with it and runs +program+.
+  #: (Symbol, String, String, String, *String) -> void
+  def run_gem(vm, name, program, expected, *args)
+    omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
+    bin, config = VMS.fetch(vm)
+    Dir.mktmpdir do |dir|
+      capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir]) }
+      File.write("#{dir}/build.rb", <<~RUBY)
+        MRuby::Build.new do |conf|
+          conf.toolchain
+          conf.cc.defines << "PICORB_PLATFORM_POSIX"
+        #{config.gsub(/^/, '  ')}  conf.gem gemdir: "#{dir}/picoruby-#{name}"
+        end
+      RUBY
+      out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j4", chdir: ROOT)
+      assert status.success?, out.lines.last(30).join
+      File.write("#{dir}/prog.rb", (vm == :mrubyc ? %(require "#{name}"\n) : "") + program)
+      out, = Open3.capture2e("#{dir}/build/host/bin/#{bin}", "#{dir}/prog.rb")
+      assert_equal expected, out
+    end
+  end
+end
