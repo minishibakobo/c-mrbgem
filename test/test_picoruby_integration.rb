@@ -1,4 +1,5 @@
 require "test_helper"
+require "etc"
 
 class TestPicorubyIntegration < Test::Unit::TestCase
   ROOT = ENV.fetch("PICORUBY_ROOT", "")
@@ -42,93 +43,134 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     RUBY
   }.freeze
 
+  class << self
+    # The directory that holds every build of this run.
+    attr_reader :dir
+
+    def startup
+      @dir = File.realpath(Dir.mktmpdir)
+      @builds = {}
+    end
+
+    def shutdown = FileUtils.rm_rf(@dir)
+
+    # What the block returns, called once for each +key+.
+    #: (Array[Symbol]) { () -> Array[untyped] } -> Array[untyped]
+    def build(key) = @builds[key] ||= yield
+  end
+
   VMS.keys.product([[], ["--direct"]]).each do |vm, way|
     define_method(["test_c_code_runs_on_#{vm}", *way].join) do
-      run_gem(vm, "counter", PROGRAM, EXPECTED, Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include", *way)
+      assert_equal EXPECTED, run_with_gems(vm, way, %w[counter], PROGRAM)
     end
 
     define_method(["test_the_live_example_runs_on_#{vm}", *way].join) do
       omit("LIVE_ROOT and CJSON_ROOT are required") if LIVE.empty? || CJSON.empty?
-      run_gem(vm, "live", File.read("#{EXAMPLE}/prog.rb"), File.read("#{EXAMPLE}/prog.out"),
-              "#{LIVE}/include/live.h", "#{EXAMPLE}/live_adapter.h", "--source", "#{LIVE}/live.c", "--source", "#{EXAMPLE}/live_adapter.c",
-              "--source", "#{CJSON}/cJSON.c", "-I", "#{LIVE}/include", "-I", CJSON, "-I", EXAMPLE, *way)
+      assert_equal File.read("#{EXAMPLE}/prog.out"), run_with_gems(vm, way, %w[live], File.read("#{EXAMPLE}/prog.rb"))
     end
 
     define_method(["test_the_kana_example_runs_on_#{vm}", *way].join) do
       omit("KANA_ROOT is required") if KANA.empty?
-      Dir.mktmpdir do |dir|
-        system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
-        run_gem(vm, "kana", File.read("#{dir}/prog.rb"), "true\n65 readings, 0 wrong\n", *kana(dir), *way)
-      end
+      assert_equal "true\n65 readings, 0 wrong\n", run_with_gems(vm, way, %w[kana], File.read("#{kana_dir}/prog.rb"))
     end
 
     define_method(["test_the_koyori_example_runs_on_#{vm}", *way].join) do
       omit("KOYORI_ROOT is required") if KOYORI.empty?
-      run_gem(vm, "koyori", File.read("#{KOYORI_EXAMPLE}/prog.rb"), File.read("#{KOYORI_EXAMPLE}/prog.out"), *koyori, *way)
+      assert_equal File.read("#{KOYORI_EXAMPLE}/prog.out"), run_with_gems(vm, way, %w[koyori], File.read("#{KOYORI_EXAMPLE}/prog.rb"))
     end
 
     define_method(["test_the_speech_example_runs_on_#{vm}", *way].join) do
       omit("KANA_ROOT and KOYORI_ROOT are required") if KANA.empty? || KOYORI.empty?
-      Dir.mktmpdir do |dir|
-        system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
-        capture_output { CMrbgem::CLI.run([*kana(dir), "-o", "kana", "-d", dir, *way]) }
-        run_gem(vm, "koyori", File.read("#{SPEECH_EXAMPLE}/prog.rb"), File.read("#{SPEECH_EXAMPLE}/prog.out"), *koyori, *way, with: { "kana" => dir }) { |out| out.gsub(/^\h{4,}\n/, "") }
-      end
+      assert_speech run_with_gems(vm, way, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
     end
   end
 
   VMS.each_key do |vm|
     define_method("test_the_speech_example_is_one_line_of_a_build_config_on_#{vm}") do
       omit("PICORUBY_ROOT is required") if ROOT.empty?
-      Dir.mktmpdir do |dir|
-        out = build_and_run(vm, dir, "  conf.gem gemdir: #{SPEECH_EXAMPLE.inspect}\n", %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
-        assert_equal File.read("#{SPEECH_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, "")
-      end
+      picoruby = self.class.build([vm, :speech]) { build(vm, "#{self.class.dir}/#{vm}-speech", [SPEECH_EXAMPLE]) }
+      assert_speech run_program(vm, picoruby, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
     end
   end
 
-  # The arguments for the kana gem, whose dictionary is in +dir+.
-  #: (String) -> Array[String]
-  def kana(dir)
-    sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{dir}/kana_dictionary.c"]
+  # Fails unless +out+, less its lines of samples, is what the speech example prints.
+  #: (String) -> void
+  def assert_speech(out) = assert_equal(File.read("#{SPEECH_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, ""))
+
+  # What +program+ prints on +vm+ with the gems +names+. One build for each +vm+ and +way+ holds every gem of #gems.
+  #: (Symbol, Array[String], Array[String], String) -> String
+  def run_with_gems(vm, way, names, program)
+    omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
+    picoruby = self.class.build([vm, *way]) do
+      dir = ["#{self.class.dir}/#{vm}", *way].join
+      gems.each { |name, args| capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir, *way]) } }
+      build(vm, dir, gems.keys.map { "#{dir}/picoruby-#{_1}" })
+    end
+    run_program(vm, picoruby, names, program)
+  end
+
+  # The command line's arguments for each gem whose library is there, by the gem's name.
+  #: () -> Hash[String, Array[String]]
+  def gems
+    all = { "counter" => [Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include"] }
+    all["live"] = live unless LIVE.empty? || CJSON.empty?
+    all["kana"] = kana unless KANA.empty?
+    all["koyori"] = koyori unless KOYORI.empty?
+    all
+  end
+
+  #: () -> Array[String]
+  def live
+    ["#{LIVE}/include/live.h", "#{EXAMPLE}/live_adapter.h", "--source", "#{LIVE}/live.c", "--source", "#{EXAMPLE}/live_adapter.c",
+     "--source", "#{CJSON}/cJSON.c", "-I", "#{LIVE}/include", "-I", CJSON, "-I", EXAMPLE]
+  end
+
+  #: () -> Array[String]
+  def kana
+    sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{kana_dir}/kana_dictionary.c"]
     ["#{KANA}/include/kana_c.h", "#{KANA_EXAMPLE}/kana_adapter.h", *sources.flat_map { ["--source", _1] }, "-I", "#{KANA}/include", "-I", KANA_EXAMPLE]
   end
 
-  # The arguments for the koyori gem.
   #: () -> Array[String]
   def koyori
     sources = ["#{KOYORI_EXAMPLE}/koyori_adapter.cpp", *%w[koyori KoyoriVoice frontend/reading].map { "#{KOYORI}/src/#{_1}.cpp" }]
     ["#{KOYORI_EXAMPLE}/koyori_adapter.h", *sources.flat_map { ["--source", _1] }, "-I", "#{KOYORI}/src", "-I", KOYORI_EXAMPLE]
   end
 
-  # Writes the gem that +args+ describe, builds PicoRuby for +vm+ with it and the gems of +with+, each the directory
-  # that holds a gem by the gem's name, and runs +program+. The block changes the output before the comparison.
-  #: (Symbol, String, String, String, *String, ?with: Hash[String, String]) ?{ (String) -> String } -> void
-  def run_gem(vm, name, program, expected, *args, with: {})
-    omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
-    Dir.mktmpdir do |dir|
-      capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir]) }
-      gems = { **with, name => dir }.map { |gem, at| "  conf.gem gemdir: \"#{at}/picoruby-#{gem}\"\n" }.join
-      out = build_and_run(vm, dir, gems, [*with.keys, name], program)
-      assert_equal expected, block_given? ? yield(out) : out
+  # The directory of the dictionary and the program that the kana example's prepare.rb writes.
+  #: () -> String
+  def kana_dir
+    dir = "#{self.class.dir}/kana"
+    unless File.directory?(dir)
+      Dir.mkdir(dir)
+      system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
     end
+    dir
   end
 
-  # Builds PicoRuby for +vm+ in +dir+ with the build_config lines +gems+, and returns what +program+ prints. On
-  # mruby/c the program requires +names+ first.
-  #: (Symbol, String, String, Array[String], String) -> String
-  def build_and_run(vm, dir, gems, names, program)
+  # Builds PicoRuby for +vm+ in +dir+ with the gems in the directories +gems+. Returns the executable, whether the
+  # build succeeded, and what it printed.
+  #: (Symbol, String, Array[String]) -> [String, bool, String]
+  def build(vm, dir, gems)
     bin, config = VMS.fetch(vm)
-    dir = File.realpath(dir)
-    File.write("#{dir}/build.rb", <<~RUBY)
+    FileUtils.mkdir_p(dir)
+    File.write("#{dir}/build.rb", <<~CONFIG)
       MRuby::Build.new do |conf|
         conf.toolchain
         conf.cc.defines << "PICORB_PLATFORM_POSIX"
-      #{config.gsub(/^/, '  ')}#{gems}end
-    RUBY
-    out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j4", chdir: ROOT)
-    assert status.success?, out.lines.last(30).join
-    File.write("#{dir}/prog.rb", (vm == :mrubyc ? names.map { %(require "#{_1}"\n) }.join : "") + program)
-    Open3.capture2e("#{dir}/build/host/bin/#{bin}", "#{dir}/prog.rb").first
+      #{config.gsub(/^/, '  ')}#{gems.map { "  conf.gem gemdir: #{_1.inspect}\n" }.join}end
+    CONFIG
+    out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j#{Etc.nprocessors}", chdir: ROOT)
+    ["#{dir}/build/host/bin/#{bin}", status.success?, out]
+  end
+
+  # What +program+ prints on +picoruby+, a result of #build. On mruby/c it requires +names+ first.
+  #: (Symbol, [String, bool, String], Array[String], String) -> String
+  def run_program(vm, picoruby, names, program)
+    bin, built, log = picoruby
+    assert built, log.lines.last(30).join
+    path = "#{self.class.dir}/prog.rb"
+    File.write(path, (vm == :mrubyc ? names.map { %(require "#{_1}"\n) }.join : "") + program)
+    Open3.capture2e(bin, path).first
   end
 end
