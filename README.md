@@ -275,7 +275,15 @@ bundle install
 bundle exec rake test
 ```
 
-`test_picoruby_integration.rb` builds PicoRuby with each gem and runs it, when these are set: `PICORUBY_ROOT` (a
-PicoRuby checkout), `SPINEL`, `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT`, `CJSON_ROOT`, `KANA_ROOT` and `KOYORI_ROOT`.
+`test_picoruby_integration.rb` builds PicoRuby with the gems and runs a program for each, when these are set:
+`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL`, `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT`, `CJSON_ROOT`,
+`KANA_ROOT` and `KOYORI_ROOT`.
+
+Each run builds PicoRuby from nothing, once for each VM and way of binding, so let [ccache](https://ccache.dev) keep the
+objects between runs:
+
+```sh
+CC="ccache clang" bundle exec rake test
+```
 
 The code here is under the MIT License. The libraries it fetches keep their own.
