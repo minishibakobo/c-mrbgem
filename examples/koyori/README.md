@@ -1,6 +1,6 @@
 # Speak Japanese from PicoRuby
 
-This example adds two libraries to PicoRuby: [kana-c-mini](https://github.com/kyoro/kana-c-mini), which turns Japanese text
+This example adds two libraries to PicoRuby: [kana-c-mini](https://github.com/kyoro/kana-c-mini),  which turns Japanese text
 into its reading, and [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano), which turns the reading into speech, 24 kHz
 and 16 bits. No API key is needed, and nothing goes over the network when the program runs.
 
