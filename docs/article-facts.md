@@ -13,7 +13,7 @@ CやC++のライブラリを、短い`mrbgem.rake`を書くだけでPicoRubyか�
 3. **実例はPicoRubyの日本語読み上げ。** 漢字かな交じり文を読みに変えるkana-c-mini (C) と、声にするKoyori-TTS Nano (C++) を、1行で組み込む。APIキーも実行時の通信も要らない。
 4. **推測しない。** headerから意味が分からない関数は、理由を表示して外す。
 
-c-mrbgemの紹介に載せるcodeは、`README.md`の「Wrap a library」の`mrbgem.rake`、build_configの1行、Rubyの1行。日本語の読み上げは別の話題として分け、案内する先は`examples/koyori/README.md`。
+c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskillの呼び方と、「Wrap a library by hand」の`mrbgem.rake`、build_configの1行、Rubyの1行。日本語の読み上げは別の話題として分け、案内する先は`examples/koyori/README.md`。
 
 ## 開発の流れ (2026-12-26)
 

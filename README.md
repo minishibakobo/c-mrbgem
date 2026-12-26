@@ -4,7 +4,26 @@ c-mrbgem makes a C or C++ library callable from PicoRuby. You write a short `mrb
 headers and sources; the binding is written while PicoRuby is being built, for both PicoRuby VMs, mruby and mruby/c.
 The library stays as it is, in its own repository or directory.
 
-## Wrap a library
+## Quick start
+
+With [Claude Code](https://code.claude.com/docs), in your project:
+
+```sh
+git clone https://github.com/minishibakobo/c-mrbgem vendor/c-mrbgem
+mkdir -p .claude/skills
+ln -s ../../vendor/c-mrbgem/.claude/skills/c-mrbgem-wrap .claude/skills/c-mrbgem-wrap
+```
+
+Then give the skill a library, as the URL of its git repository or a path, and what you want from it:
+
+```
+/c-mrbgem-wrap https://github.com/wooorm/levenshtein.c
+```
+
+It writes the `mrbgem.rake`, builds PicoRuby, and calls the library from Ruby. When a function you want is
+[left out](#limits), it reads the library and writes a small C [adapter](#an-adapter) for it.
+
+## Wrap a library by hand
 
 This wraps [levenshtein.c](https://github.com/wooorm/levenshtein.c), a C library that counts the edits that turn one
 string into another. Your project gets one new file, `mrbgem.rake`, and c-mrbgem itself as a clone or a submodule:
@@ -118,7 +137,7 @@ A function with anything else is left out, and the build names it with the reaso
 | `static` and `inline` functions | there is no symbol to call |
 | plain `char` | it can be a number or a letter |
 
-To use such a function, write [an adapter](#an-adapter).
+To use such a function, write [an adapter](#an-adapter), or have the skill `c-mrbgem-wrap` write it.
 
 What a declaration does not say about the functions that do cross is left to you:
 
@@ -203,6 +222,9 @@ build that has a spinel-mrbgem of its own.
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
 | `examples/koyori` | yes | yes | yes |
 
+- The skill `c-mrbgem-wrap` was tried on macOS, on mruby, with two libraries that need an adapter:
+  [stmr.c](https://github.com/wooorm/stmr.c) and [tiny-regex-c](https://github.com/kokke/tiny-regex-c). Both give the results of
+  the library's own test data, 23,531 words and 82 patterns.
 - On a real board, an M5Stack CoreS3, [stackchan-picoruby](https://github.com/minishibakobo/stackchan-picoruby) speaks with
   kana-c-mini and Koyori-TTS Nano, wrapped by c-mrbgem with an adapter of its own. The examples here have run on none.
 - QEMU says nothing about speed, sound or peripherals.
