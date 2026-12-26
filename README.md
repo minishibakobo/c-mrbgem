@@ -70,7 +70,35 @@ by hand in C (2026-12-26, spinel `26b67777`):
 | Static RAM, Cortex-M33 | 41,572 bytes | 19,904 bytes |
 | One `live_session_state` call, x86-64 | 43 ns | 22 ns |
 
-The Cortex-M33 figures are sizes of a linked image that was not run. Heap was not measured.
+The Cortex-M33 figures are sizes of a linked image that was not run.
+
+On an ESP32-S3 firmware (ESP-IDF v5.5.4, PicoRuby 4.1.0, mruby VM), measured in QEMU:
+
+| | |
+|---|---|
+| Image, with the `examples/live` gem added | 1,553,152 to 1,748,720 bytes (+195,568, the C itself included) |
+| Image, for each further small gem | about 137 KB |
+| Static RAM, with the `examples/live` gem added | +66,992 bytes, of which the adapter's three buffers are 49,155 |
+| Heap over 6,000 rounds of three calls | 18,820 bytes in the first 1,000 rounds, then none |
+
+Each gem has its own copy of the runtime, so pass headers that ship together to one gem.
+
+## ESP-IDF
+
+Add the gem to the build_config of the `picoruby-esp32` component, and set `SPINEL` for `idf.py build`. If the link
+misses a call that the board leaves out, append `libspinel_newlib.a` as spinel-mrbgem's README describes.
+
+C that an ESP-IDF component already builds needs no `--source`. Give the header, its include directories and that
+of the project's `sdkconfig.h`, and the firmware's link finds the functions:
+
+```sh
+C=$IDF_PATH/components
+ruby c-mrbgem.rb $C/esp_system/include/esp_system.h -I $C/esp_system/include -I $C/esp_common/include \
+  -I build/config -o esp -d build        # Esp.get_free_heap_size, Esp.restart, ...
+```
+
+`examples/live`, the test fixture and this `esp` gem ran together on the ESP32-S3 in QEMU with the mruby VM
+(2026-12-26). mruby/c on the ESP32 and a real board have not been tried.
 
 ## Example
 
