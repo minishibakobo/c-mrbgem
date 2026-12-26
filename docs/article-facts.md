@@ -38,6 +38,7 @@ CやC++のライブラリを、PicoRubyのbuild_configに1行足すだけでRuby
 - kana-c-miniはMIT (Kyosuke Inoue、ayutaz)。辞書のdataには別の権利表示がある。
 - Koyori-TTS Nanoのcodeは Apache-2.0。モデルと声には専用の条件がある (`examples/koyori/README.md`の「Terms」のlink)。
 - 音声を記事で聞かせる時は、完成した記事の一部として載せ、素材として配らない。表記の例: 「音声合成：Koyori-TTS Nano（Koyori）」。
+- c-mrbgem自体はMITで、上流のcode、辞書、モデルを含まない。build時に取得するため、上流の条件はc-mrbgemのlicenseを変えない。条件が付くのは、それらを含むfirmwareを他の人に配る時。
 - 2つのライブラリの作者への謝辞とlinkを入れる。
 
 ## 名前の書き方

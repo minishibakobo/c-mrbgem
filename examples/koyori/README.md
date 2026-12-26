@@ -99,7 +99,22 @@ Koyori-TTS Nano's own notes give synthesis a 16 KiB stack, and 2.58 times real t
 
 ## Terms
 
-kana-c-mini is under the MIT License, and its dictionary has notices of its own. Koyori-TTS Nano's code is under the
-Apache License 2.0; its [model](https://github.com/yossy79/Koyori-TTS-Nano/blob/main/LICENSE-model.md) and its
-[voice](https://github.com/yossy79/Koyori-TTS-Nano/blob/main/speakers/koyori/NOTICE.md) have terms of their own, which come
-with a firmware that holds them. The voice may be used in finished works, and not be given out as material.
+This repository holds none of the libraries' code, dictionary or model: the build fetches them, so its MIT License covers
+what is here and theirs cover what is fetched. Building for yourself asks nothing more of you. This is a summary, and
+the texts decide.
+
+A firmware or a program that you give to others carries these, so send them along:
+
+| In it | Terms | Where |
+|---|---|---|
+| kana-c-mini's code | MIT | its `LICENSE` |
+| its dictionary | BSD-style notices of NAIST, the UniDic Consortium and the NIT/HTS group | its `dictionaries/NOTICE-dictionary.txt` |
+| Koyori-TTS Nano's code | Apache-2.0 | its `LICENSE` and `NOTICE` |
+| its model and voice | Koyori Model License 2.0 and Koyori Voice Terms 1.0; state what you changed, and pass the same terms on | its `LICENSE-model.md` and `speakers/koyori/NOTICE.md` |
+| what it was trained on | credits | its `THIRD_PARTY_NOTICES.md` |
+
+A device or a service that speaks to others shows them the speaker, Koyori, and the voice's terms.
+
+The speech itself may be used in finished works such as an article, a video or a game, commercial ones too, and a credit
+is welcome but not required: 「音声合成：Koyori-TTS Nano（Koyori）」. It must not be given out as sound material or as
+training data for others, nor used to pass for a real person or to deceive.

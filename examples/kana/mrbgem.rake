@@ -9,5 +9,5 @@ CMrbgem::Build.gem("kana",
   headers: ["#{kana}/include/kana_c.h", "#{__dir__}/kana_adapter.h"],
   sources: [*%w[jdict kana_c kana_num].map { "#{kana}/src/#{_1}.c" }, "#{__dir__}/kana_adapter.c", dictionary],
   includes: [__dir__, "#{kana}/include"],
-  license: "MIT",
+  license: ["MIT", "BSD-3-Clause"],
   tool: ENV["SPINEL_MRBGEM"] || CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
