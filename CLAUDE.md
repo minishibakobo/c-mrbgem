@@ -1,23 +1,27 @@
 # CLAUDE.md — c-mrbgem
 
-Cの公開headerを読み、そのCを呼ぶRuby kernelを書いて、spinel-mrbgemでPicoRuby mrbgemにするtool。使い方と渡せる型は`README.md`。
+CとC++の公開headerを読み、PicoRubyのbuildの途中でmrbgemを書くtool。使い方、渡せる型、確かめた範囲は`README.md`。
 
 - `lib/c_mrbgem/header.rb` — headerをclangのASTで読み、渡せる関数、渡せない関数と理由、enumの定数にする
-- `lib/c_mrbgem/kernel.rb` — spinelの`ffi_func`とmodule methodのRuby、定数のmrblib
+- `lib/c_mrbgem/kernel.rb` — Rubyから見える名前と定数。spinel経由の時の`ffi_func`とmodule method
 - `lib/c_mrbgem/sources.rb` — gemに入れるCとC++と、それがincludeするheader。`c/`に元の並びで置く。`src/`に`.cpp`を置くと、mrubyがVM全体をC++の例外に切り替えるため
-- `lib/c_mrbgem/direct.rb` — `--direct`: spinelを使わず、Cを直接呼ぶtyped entryとbindingのgem
-- `lib/c_mrbgem/gem.rb` — spinel-mrbgemを呼び、Cと定数を足す
+- `lib/c_mrbgem/direct.rb` — spinelを使わず、Cを直接呼ぶtyped entryとbindingのgem
+- `lib/c_mrbgem/gem.rb` — gemのdirectoryを書く
+- `lib/c_mrbgem/build.rb` — `mrbgem.rake`から呼ぶ`CMrbgem::Build` (`gem`、`fetch`、`dir`)
 - `lib/c_mrbgem/cli.rb` — コマンドライン
+- `examples/` — `mrbgem.rake`のある`kana`と`koyori`は、`conf.gem github:, path:`でそのまま使われる
 
 ## 規約
 
-- commit messageは英語、実装はRuby。コメントは`#:`の型と、class・module・methodの説明だけ (spinel-mrbgemと同じ)。
-- **spinelとspinel-mrbgemの版をここでpinしない。** libraryなので、版はgemを組むprojectが選ぶ。
+- commit messageとREADMEは英語、実装はRuby。コメントは`#:`の型と、class・module・methodの説明だけ (spinel-mrbgemと同じ)。
+- **spinel、spinel-mrbgem、上流のライブラリの版を`lib/`に書かない。** 版は、gemを定義する`mrbgem.rake`が選ぶ。`examples/`は使う側の見本なので、そこにはcommitを書く。
 - **headerから分からないことを推測しない。** bufferの向き、所有権、エラーの意味は、関数を外して理由を出し、C adapterに任せる。
-- **生成物をcommitしない。** 人が持つのはadapterとコマンドだけ。
-- 上流のCもcommitしない。pathで受け取る。
+- **生成物も上流のcodeもcommitしない。** 音声、辞書、モデルの重みも同じ。
+- **確かめた範囲を超えて書かない。** `README.md`の「What has been checked」に、host、QEMU、実機を分けて書く。実機で動かすまで「実機で動いた」と書かない。
+- 読み上げの始め方は`examples/koyori/README.md`に書き、`README.md`からlinkする。
+- READMEの数字、使い方、確かめた範囲を変えたら、`docs/article-facts.md`も合わせる。紹介記事は別のAIがそれらから書くため。
 
-## 二段構え
+## 変えた時に確かめること
 
-1. このtoolで速く動かす。spinelのruntimeが載る (READMEの「Cost」)。
-2. サイズか速度が実測で足りないgemだけ、`--direct`でspinelを外す。同じprogramを両方で走らせ、出力の一致を確かめる。手順はskill `c-mrbgem-direct`。
+- `bundle exec rake test`。`lib/`か`examples/`を変えたら、環境変数を全部渡して`test_picoruby_integration.rb`も回す (READMEの「Development」)。
+- サイズか速度を変えた時は、skill `c-mrbgem-direct`の手順で測る。

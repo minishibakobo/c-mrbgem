@@ -73,6 +73,16 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     end
   end
 
+  VMS.each_key do |vm|
+    define_method("test_the_koyori_example_is_one_line_of_a_build_config_on_#{vm}") do
+      omit("PICORUBY_ROOT and KOYORI_ROOT are required") if ROOT.empty? || KOYORI.empty?
+      Dir.mktmpdir do |dir|
+        out = build_and_run(vm, dir, "  conf.gem gemdir: #{KOYORI_EXAMPLE.inspect}\n", %w[kana koyori], File.read("#{KOYORI_EXAMPLE}/prog.rb"))
+        assert_equal File.read("#{KOYORI_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, "")
+      end
+    end
+  end
+
   # The arguments for the kana gem, whose dictionary is in +dir+.
   #: (String) -> Array[String]
   def kana(dir)
@@ -85,20 +95,28 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   #: (Symbol, String, String, String, *String, ?with: Hash[String, String]) ?{ (String) -> String } -> void
   def run_gem(vm, name, program, expected, *args, with: {})
     omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
-    bin, config = VMS.fetch(vm)
     Dir.mktmpdir do |dir|
       capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir]) }
-      File.write("#{dir}/build.rb", <<~RUBY)
-        MRuby::Build.new do |conf|
-          conf.toolchain
-          conf.cc.defines << "PICORB_PLATFORM_POSIX"
-        #{config.gsub(/^/, '  ')}#{{ **with, name => dir }.map { |gem, at| "  conf.gem gemdir: \"#{at}/picoruby-#{gem}\"\n" }.join}end
-      RUBY
-      out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j4", chdir: ROOT)
-      assert status.success?, out.lines.last(30).join
-      File.write("#{dir}/prog.rb", (vm == :mrubyc ? [*with.keys, name].map { %(require "#{_1}"\n) }.join : "") + program)
-      out, = Open3.capture2e("#{dir}/build/host/bin/#{bin}", "#{dir}/prog.rb")
+      gems = { **with, name => dir }.map { |gem, at| "  conf.gem gemdir: \"#{at}/picoruby-#{gem}\"\n" }.join
+      out = build_and_run(vm, dir, gems, [*with.keys, name], program)
       assert_equal expected, block_given? ? yield(out) : out
     end
+  end
+
+  # Builds PicoRuby for +vm+ in +dir+ with the build_config lines +gems+, and returns what +program+ prints. On
+  # mruby/c the program requires +names+ first.
+  #: (Symbol, String, String, Array[String], String) -> String
+  def build_and_run(vm, dir, gems, names, program)
+    bin, config = VMS.fetch(vm)
+    File.write("#{dir}/build.rb", <<~RUBY)
+      MRuby::Build.new do |conf|
+        conf.toolchain
+        conf.cc.defines << "PICORB_PLATFORM_POSIX"
+      #{config.gsub(/^/, '  ')}#{gems}end
+    RUBY
+    out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j4", chdir: ROOT)
+    assert status.success?, out.lines.last(30).join
+    File.write("#{dir}/prog.rb", (vm == :mrubyc ? names.map { %(require "#{_1}"\n) }.join : "") + program)
+    Open3.capture2e("#{dir}/build/host/bin/#{bin}", "#{dir}/prog.rb").first
   end
 end
