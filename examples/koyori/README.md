@@ -97,6 +97,12 @@ its samples differ from the PC's by 4 of 32,767 at most.
 
 Koyori-TTS Nano's own notes give synthesis a 16 KiB stack, and 2.58 times real time on an ESP32-S3 at 240 MHz (Atom S3R).
 
+## What has been checked
+
+- The PC's samples are those of the same C++ called without PicoRuby, byte for byte, in the two texts compared.
+- Offline speech recognition gives back the three texts of `prog.rb` that the ESP32-S3 in QEMU spoke, but for
+  punctuation.
+
 ## Terms
 
 This repository holds none of the libraries' code, dictionary or model: the build fetches them, so its MIT License covers

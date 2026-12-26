@@ -46,12 +46,13 @@ module CMrbgem
       files[target] = text
     end
 
+    # The headers +source+ includes. Xcode's clang also names the SDK's settings file.
     #: (String) -> Array[String]
     def headers(source)
       flags = [*@includes.map { "-I#{_1}" }, *@defines.map { "-D#{_1}" }]
       out, err, status = Open3.capture3("clang", "-MM", *flags, source)
       raise Error, "clang cannot read #{source}:\n#{err}" unless status.success?
-      out.gsub("\\\n", " ").sub(/\A.*?:\s/, "").shellsplit.map { File.realpath(_1) } - [source]
+      out.gsub("\\\n", " ").sub(/\A.*?:\s/, "").shellsplit.reject { File.basename(_1) == "SDKSettings.json" }.map { File.realpath(_1) } - [source]
     end
 
     # The innermost of the `-I` directories that holds +path+.

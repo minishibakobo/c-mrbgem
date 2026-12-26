@@ -24,4 +24,4 @@ CとC++の公開headerを読み、PicoRubyのbuildの途中でmrbgemを書くtoo
 ## 変えた時に確かめること
 
 - `bundle exec rake test`。`lib/`か`examples/`を変えたら、環境変数を全部渡して`test_picoruby_integration.rb`も回す (READMEの「Development」)。
-- サイズか速度を変えた時は、skill `c-mrbgem-direct`の手順で測る。
+- サイズか速度を変えた時は、skill `c-mrbgem-wrap`の5の手順で測る。

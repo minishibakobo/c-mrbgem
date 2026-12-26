@@ -8,9 +8,9 @@ module CMrbgem
 
     CXX = <<~'RUBY'.gsub(/^/, "  ").freeze
       spec.cxx.command = spec.cc.command.sub(/(gcc|clang|cc)(-[\d.]+)?\z/) { { "gcc" => "g++", "clang" => "clang++", "cc" => "c++" }[$1] + $2.to_s }
-      spec.cxx.flags = spec.cc.flags.flatten.flat_map(&:split) - spec.cxx.cxx_invalid_flags.flatten
+      spec.cxx.flags = ["-std=gnu++17"] + spec.cc.flags.flatten.flat_map(&:split) - spec.cxx.cxx_invalid_flags.flatten
       spec.cxx.defines.concat(spec.cc.defines - spec.cxx.defines)
-      spec.cxx.include_paths.concat(spec.cc.include_paths - spec.cxx.include_paths)
+      spec.cxx.include_paths.concat(spec.cc.include_paths.reject { File.file?("#{_1}/version") } - spec.cxx.include_paths)
       spec.build.linker.libraries << (RUBY_PLATFORM.include?("darwin") ? "c++" : "stdc++")
     RUBY
 
