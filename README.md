@@ -1,70 +1,76 @@
 # c-mrbgem
 
-c-mrbgem turns C and C++ code into a PicoRuby mrbgem. It reads the code's public headers and writes the binding while
-PicoRuby is being built, for both PicoRuby VMs, mruby and mruby/c. There is no binding to write by hand, no generated
-code to keep, and no repository to make for each library.
+c-mrbgem makes a C or C++ library callable from PicoRuby. You write a short `mrbgem.rake` that names the library's
+headers and sources; the binding is written while PicoRuby is being built, for both PicoRuby VMs, mruby and mruby/c.
+The library stays as it is, in its own repository or directory.
 
-Have PicoRuby speak Japanese, with one line in your build_config:
+## Wrap a library
 
-```ruby
-conf.gem github: "minishibakobo/c-mrbgem", path: "examples/koyori"
-```
-
-```ruby
-Kana.start
-Koyori.prepare(Kana.read("今日は良い天気です。", Kana::SPOKEN | Kana::NUMBERS))
-Koyori.play                     # => 38656, the number of 24 kHz samples
-```
-
-The build fetches [kana-c-mini](https://github.com/kyoro/kana-c-mini) (C) and
-[Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) (C++), writes the two gems and compiles them. Nothing
-goes over the network when the program runs. **[Start here](examples/koyori/README.md)**: from nothing to WAV files on a PC, then
-your own project and a board, where the way to the speaker is still yours to write.
-
-## Requirements
-
-- Ruby 3.2 or later, `git`, and `clang` to read the headers, on the machine that builds PicoRuby. A cross compiler
-  still compiles the code.
-- [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem), whose binding c-mrbgem writes. A gem's `mrbgem.rake` fetches it.
-
-## Your own C in your project
-
-Put the C and an `mrbgem.rake` in a directory of your project, and c-mrbgem beside it as a clone or a submodule:
+This wraps [levenshtein.c](https://github.com/wooorm/levenshtein.c), a C library that counts the edits that turn one
+string into another. Your project gets one new file, `mrbgem.rake`, and c-mrbgem itself as a clone or a submodule:
 
 ```
 my-project/
   build_config.rb
   vendor/c-mrbgem/
-  mrbgems/picoruby-counter/
+  mrbgems/picoruby-levenshtein/
     mrbgem.rake
-    counter.h
-    counter.c
 ```
+
+1. Get c-mrbgem.
+
+   ```sh
+   git clone https://github.com/minishibakobo/c-mrbgem vendor/c-mrbgem
+   ```
+
+2. Write `mrbgems/picoruby-levenshtein/mrbgem.rake`: where the library is, and which of its files to use.
+
+   ```ruby
+   require_relative "../../vendor/c-mrbgem/lib/c_mrbgem"
+
+   lib = CMrbgem::Build.fetch("https://github.com/wooorm/levenshtein.c", "ca084af84e591ec126093dc1607c235fbf00d6db")
+
+   CMrbgem::Build.gem("levenshtein",
+     headers: ["#{lib}/levenshtein.h"],
+     sources: ["#{lib}/levenshtein.c"],
+     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
+   ```
+
+3. Add the gem to `build_config.rb`, and build PicoRuby.
+
+   ```ruby
+   conf.gem gemdir: "#{__dir__}/mrbgems/picoruby-levenshtein"
+   ```
+
+4. Call it.
+
+   ```ruby
+   Levenshtein.levenshtein("kitten", "sitting")   # => 3
+   ```
+
+On mruby the module is there when the VM starts. On mruby/c, `require "levenshtein"` first (this needs
+`picoruby-require`).
+
+### A library on your disk
+
+`lib` is a directory, so a library that you have locally, your own C included, needs only its path:
 
 ```ruby
-# mrbgems/picoruby-counter/mrbgem.rake
-require_relative "../../vendor/c-mrbgem/lib/c_mrbgem"
-
-CMrbgem::Build.gem("counter",
-  headers: ["#{__dir__}/counter.h"],
-  sources: ["#{__dir__}/counter.c"],
-  tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
+lib = "/path/to/your-library"
 ```
 
-```ruby
-# build_config.rb
-conf.gem gemdir: "#{__dir__}/mrbgems/picoruby-counter"
-```
+## Requirements
 
-```ruby
-c = Counter.new(3)              # counter_t *counter_new(int start);
-Counter.add(c, 4) == Counter::OK
-Counter.is_even(c)              # => false
-```
+- Ruby 3.2 or later, `git`, and `clang` to read the headers, on the machine that builds PicoRuby. A cross compiler
+  still compiles the code.
+- [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem), which c-mrbgem uses to write the binding. The `tool:`
+  line above fetches it.
 
-On mruby the module is there when the VM starts. On mruby/c, `require "counter"` first (this needs `picoruby-require`).
+## Reference
 
-`CMrbgem::Build.gem` takes:
+`CMrbgem::Build.fetch(url, sha)` gives the directory of a git repository's checkout at a commit.
+
+`CMrbgem::Build.gem(name, ...)` writes the gem `picoruby-<name>`. It takes:
 
 | Argument | |
 |---|---|
@@ -74,12 +80,7 @@ On mruby the module is there when the VM starts. On mruby/c, `require "counter"`
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
 | `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
-| `direct:` | `false` builds through spinel (see [Cost](#cost)) |
-
-`CMrbgem::Build.fetch(url, sha)` gives a checkout of a git repository at a commit, so a library's code need not be in
-your project. `examples/kana/mrbgem.rake` and `examples/koyori/mrbgem.rake` do that. mruby takes one `path:` from a
-repository, so `examples/koyori` adds `examples/kana` itself. Both take `tool:` from the environment variable `SPINEL_MRBGEM` when it is
-set, for a build that has a spinel-mrbgem of its own.
+| `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
 
 ## What crosses
 
@@ -93,8 +94,7 @@ set, for a build that has a spinel-mrbgem of its own.
 
 A function with anything else is left out, and the build names it with the reason: `char *` and other pointers to
 memory, `void *`, structs, callbacks, variable arguments, `static` functions, `char`, and 64-bit integers. For
-such a function, write a small C adapter whose header uses the types above, and add it to `headers:` and `sources:`.
-Each example has one.
+such a function, write [an adapter](#an-adapter).
 
 - A method takes the C function's arguments one for one, and returns what it returns: an error code raises nothing.
 - A handle is a plain address. Ruby neither frees it nor checks it, so a wrong one crashes the program.
@@ -103,72 +103,87 @@ Each example has one.
 - C must not call the VM. A callback that runs on another task belongs in C.
 - C++ is reached through functions its header declares `extern "C"`. A C++ class needs an adapter, and an exception must
   not leave it.
-- A name that every Ruby module already has keeps its prefix: `counter_hash` is `Counter.counter_hash`.
+- The Ruby name is the C name without `prefix:`: `levenshtein_n` is `Levenshtein.n`. A name that every Ruby module
+  already has, such as `hash`, keeps the prefix.
+
+### An adapter
+
+An adapter is C of your own that calls the library and whose header uses the types above. It belongs to your gem, so it
+goes beside `mrbgem.rake`; the library stays where it is:
+
+```ruby
+CMrbgem::Build.gem("name",
+  headers: ["#{__dir__}/name_adapter.h"],
+  sources: ["#{lib}/src/name.c", "#{__dir__}/name_adapter.c"],
+  includes: [__dir__, "#{lib}/include"],
+  tool: ...)
+```
 
 ## Boards
 
 ### ESP32
 
-Add the line to the build_config of the `picoruby-esp32` component. C that an ESP-IDF component already builds needs no
-`sources:`; give its header, its include directories and that of the project's `sdkconfig.h`, and the firmware's link
-finds the functions.
+Add the `conf.gem` line to the build_config of the `picoruby-esp32` component. C that an ESP-IDF component already
+builds needs no `sources:`; give its header, its include directories and that of the project's `sdkconfig.h`, and the
+firmware's link finds the functions.
 
-An app larger than 2 MB, as `examples/koyori` makes it, needs two changes. Give the app partition more room and move
-`storage` after it, and define `LFS_FLASH_TARGET_OFFSET` as the new offset of `storage`: PicoRuby does not read it from
-the partition table, and a mismatch stops the boot with `Corrupted dir pair`.
+An app larger than 2 MB needs a larger app partition: see ["On a board"](examples/koyori/README.md#on-a-board) of `examples/koyori`.
 
 ### Other boards
 
 Nothing here is specific to the ESP32, and code for the Cortex-M33 has been compiled and linked. No program has run there.
 
+## Examples
+
+| | |
+|---|---|
+| [`examples/koyori`](examples/koyori/README.md) | PicoRuby speaks Japanese: [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano), in C++, together with `examples/kana` |
+| `examples/kana` | Japanese text to its reading: [kana-c-mini](https://github.com/kyoro/kana-c-mini), in C |
+| `examples/live` | the protocol core of [openai-live-esp32](https://github.com/openai/openai-live-esp32): a config struct, callbacks and output buffers behind an adapter. Built from [the command line](#the-command-line) |
+
+`examples/kana` and `examples/koyori` take `tool:` from the environment variable `SPINEL_MRBGEM` when it is set, for a
+build that has a spinel-mrbgem of its own.
+
 ## What has been checked
 
 2026-12-26, PicoRuby 4.1.0.
 
-| | Host, mruby | Host, mruby/c | ESP32-S3 in QEMU, mruby | A real board |
-|---|---|---|---|---|
-| test fixture | yes | yes | yes | no |
-| `examples/live` | yes | yes | yes | no |
-| `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right | no |
-| `examples/koyori` | yes | yes | yes | no |
+| | Host, mruby | Host, mruby/c | ESP32-S3 in QEMU, mruby |
+|---|---|---|---|
+| levenshtein.c, as above, on macOS | from git | from a local directory | no |
+| the small C library of the tests | yes | yes | yes |
+| `examples/live` | yes | yes | yes |
+| `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
+| `examples/koyori` | yes | yes | yes |
 
-- The host's samples are those of the same C++ called without PicoRuby, byte for byte, in the two texts compared.
-- The ESP32-S3's samples differ from the host's by 4 of 32,767 at most.
-- Offline speech recognition gives back the three texts spoken on the ESP32-S3, but for punctuation.
+- On a real board, an M5Stack CoreS3, [stackchan-picoruby](https://github.com/minishibakobo/stackchan-picoruby) speaks with
+  kana-c-mini and Koyori-TTS Nano, wrapped by c-mrbgem with an adapter of its own. The examples here have run on none.
 - QEMU says nothing about speed, sound or peripherals.
 
 ## Cost
 
-On an ESP32-S3 firmware (ESP-IDF v5.5.4, mruby VM), three gems (`examples/live`, a binding of `esp_system.h` and the
-test fixture) add, their C included:
+The binding calls the C directly, or through [spinel](https://github.com/matz/spinel), which compiles Ruby to C. The Ruby
+methods are the same. Three gems add to an ESP32-S3 firmware (ESP-IDF v5.5.4, mruby VM), their C included:
 
 | | Image |
 |---|---|
 | `direct: true`, the default of `Build.gem` | 26,192 bytes |
 | `direct: false`, through spinel | 469,936 bytes |
 
-Through spinel, each gem carries a copy of spinel's runtime, and its build needs `SPINEL`. The Ruby methods are the
-same. The command line below builds through spinel unless `--direct` is given; the skill `c-mrbgem-direct` compares the two.
+Through spinel, each gem carries a copy of spinel's runtime, and its build needs the environment variable `SPINEL`, the
+path of spinel. The command line below builds through spinel unless `--direct` is given.
 
 ## The command line
 
 The same gem can be written once, to look at or to build elsewhere:
 
 ```sh
-SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb counter.h --source counter.c -o counter -d build --direct
+SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source levenshtein.c -o levenshtein -d build --direct
 ```
 
 ```
 c-mrbgem <header.h>... [--source file]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]
 ```
-
-## Examples
-
-| | |
-|---|---|
-| [`examples/koyori`](examples/koyori/README.md) | C++ speech synthesis. One line in a build_config |
-| `examples/kana` | Japanese text to its reading. One line in a build_config |
-| `examples/live` | the protocol core of [openai-live-esp32](https://github.com/openai/openai-live-esp32): a config struct, callbacks and output buffers behind an adapter |
 
 `examples/live` is built from the command line:
 
