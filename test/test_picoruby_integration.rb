@@ -108,6 +108,7 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   #: (Symbol, String, String, Array[String], String) -> String
   def build_and_run(vm, dir, gems, names, program)
     bin, config = VMS.fetch(vm)
+    dir = File.realpath(dir)
     File.write("#{dir}/build.rb", <<~RUBY)
       MRuby::Build.new do |conf|
         conf.toolchain

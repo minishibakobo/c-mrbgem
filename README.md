@@ -149,7 +149,7 @@ What a declaration does not say about the functions that do cross is left to you
 And about the library as a whole:
 
 - C++ is reached through functions its header declares `extern "C"`. A C++ class needs an adapter, and an exception must
-  not leave it.
+  not leave it. It is compiled as C++17.
 - Constants come from enums. A `#define` does not reach Ruby.
 - The library's own build (configure, CMake) is not run. What it would set goes in `sources:`, `includes:`, `defines:` and
   `libs:`.
@@ -222,6 +222,7 @@ build that has a spinel-mrbgem of its own.
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
 | `examples/koyori` | yes | yes | yes |
 
+- The host columns hold on macOS too, with Xcode's clang.
 - The skill `c-mrbgem-wrap` was tried on macOS, on mruby, with two libraries that need an adapter:
   [stmr.c](https://github.com/wooorm/stmr.c) and [tiny-regex-c](https://github.com/kokke/tiny-regex-c). Both give the results of
   the library's own test data, 23,531 words and 82 patterns.
@@ -240,7 +241,8 @@ methods are the same. Three gems add to an ESP32-S3 firmware (ESP-IDF v5.5.4, mr
 | `direct: false`, through spinel | 469,936 bytes |
 
 Through spinel, each gem carries a copy of spinel's runtime, and its build needs the environment variable `SPINEL`, the
-path of spinel. The command line below builds through spinel unless `--direct` is given.
+path of a spinel built at the commit in spinel-mrbgem's `spinel.pin`. The command line below builds through
+spinel unless `--direct` is given.
 
 ## The command line
 
