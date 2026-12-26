@@ -193,7 +193,7 @@ Add the `conf.gem` line to the build_config of the `picoruby-esp32` component. C
 builds needs no `sources:`; give its header, its include directories and that of the project's `sdkconfig.h`, and the
 firmware's link finds the functions.
 
-An app larger than 2 MB needs a larger app partition: see ["On a board"](examples/koyori/README.md#on-a-board) of `examples/koyori`.
+An app larger than 2 MB needs a larger app partition: see ["On a board"](examples/speech/README.md#on-a-board) of `examples/speech`.
 
 ### Other boards
 
@@ -203,8 +203,9 @@ Nothing here is specific to the ESP32, and code for the Cortex-M33 has been comp
 
 | | |
 |---|---|
-| [`examples/koyori`](examples/koyori/README.md) | PicoRuby speaks Japanese: [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano), in C++, together with `examples/kana` |
-| `examples/kana` | Japanese text to its reading: [kana-c-mini](https://github.com/kyoro/kana-c-mini), in C |
+| [`examples/kana`](examples/kana/README.md) | Japanese text to its reading: [kana-c-mini](https://github.com/kyoro/kana-c-mini), in C |
+| [`examples/koyori`](examples/koyori/README.md) | kana to speech: [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano), in C++ |
+| [`examples/speech`](examples/speech/README.md) | PicoRuby speaks Japanese: the two above, together |
 | `examples/live` | the protocol core of [openai-live-esp32](https://github.com/openai/openai-live-esp32): a config struct, callbacks and output buffers behind an adapter. Built from [the command line](#the-command-line) |
 
 `examples/kana` and `examples/koyori` take `tool:` from the environment variable `SPINEL_MRBGEM` when it is set, for a
@@ -221,6 +222,7 @@ build that has a spinel-mrbgem of its own.
 | `examples/live` | yes | yes | yes |
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
 | `examples/koyori` | yes | yes | yes |
+| `examples/speech` | yes | yes | yes |
 
 - The host columns hold on macOS too, with Xcode's clang.
 - The skill `c-mrbgem-wrap` was tried on macOS, on mruby, with two libraries that need an adapter:

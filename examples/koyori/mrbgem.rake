@@ -1,7 +1,5 @@
 require_relative "../../lib/c_mrbgem"
 
-MRuby::Build.current.gem(File.expand_path("../kana", __dir__))
-
 koyori = CMrbgem::Build.fetch("https://github.com/yossy79/Koyori-TTS-Nano", "20dd6719bc9cc012eaf5203051fb491ab21a4272")
 
 CMrbgem::Build.gem("koyori",
