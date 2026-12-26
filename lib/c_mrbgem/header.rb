@@ -101,10 +101,18 @@ module CMrbgem
       value = -1
       Array(node["inner"]).each do |child|
         next unless child["kind"] == "EnumConstantDecl"
-        given = Array(child["inner"]).find { _1["value"] }
-        value = given ? Integer(given["value"]) : value + 1
+        given = Array(child["inner"]).find { _1["kind"].end_with?("Expr") }
+        value = given ? constant(given) : value + 1
         @constants[child["name"]] = value
       end
+    end
+
+    # The value clang gives the expression +node+, on the node itself or below a conversion.
+    #: (Hash[String, untyped]) -> Integer
+    def constant(node)
+      return Integer(node["value"]) if node["kind"] == "ConstantExpr"
+      inner = Array(node["inner"]).first or raise Error, "clang gives an enum constant no value"
+      constant(inner)
     end
 
     #: () -> void

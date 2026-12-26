@@ -23,6 +23,9 @@ module CMrbgem
 
     attr_reader :mod
 
+    #: () -> Array[Function]
+    def functions = @header.functions
+
     # The Ruby method name of each C function's name.
     #: () -> Hash[String, String]
     def methods = @methods ||= @header.functions.to_h { [_1.name, method_name(_1.name)] }

@@ -27,6 +27,11 @@ class TestHeader < Test::Unit::TestCase
     assert_equal({ "COUNTER_OK" => 0, "COUNTER_FULL" => 5, "COUNTER_NEXT" => 6 }, Fixtures.counter.constants)
   end
 
+  def test_an_enum_constant_has_the_value_of_its_expression
+    h = header("enum { A = 1u, B, C = -3, D = (1u << 4) | A, E = (int)7u, F = 'a' }; int f(void);")
+    assert_equal({ "A" => 1, "B" => 2, "C" => -3, "D" => 17, "E" => 7, "F" => 97 }, h.constants)
+  end
+
   def test_a_char_and_a_pointer_to_scalars_are_skipped
     h = header("#include <stdint.h>\nchar a(void); void b(const uint8_t *p); void c(void *p); void d(int64_t v); void e(char **p);")
     assert_equal [[], %w[a b c d e]], [h.functions, h.skipped.map(&:name)]

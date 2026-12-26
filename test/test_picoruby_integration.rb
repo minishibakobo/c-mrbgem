@@ -4,6 +4,8 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   ROOT = ENV.fetch("PICORUBY_ROOT", "")
   LIVE = ENV.fetch("LIVE_ROOT", "")
   CJSON = ENV.fetch("CJSON_ROOT", "")
+  KANA = ENV.fetch("KANA_ROOT", "")
+  KANA_EXAMPLE = File.expand_path("../examples/kana", __dir__)
   EXAMPLE = File.expand_path("../examples/live", __dir__)
 
   PROGRAM = <<~'RUBY'
@@ -11,6 +13,7 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     puts Counter.add(c, 4) == Counter::OK, Counter.add(c, 101) == Counter::FULL
     puts Counter.is_even(c), Counter.half(c), Counter.label(c, "n=", 2)
     p Counter.label(c, "", 0)
+    puts Counter.label(c, "abcdef"[1, 3], 9), Counter.label(c, "no=".dup, 3)
     puts Counter.scale(1.5, true), Counter.scale(1.5, false), Counter.counter_hash(c)
     begin
       Counter.add(c, "1")
@@ -19,7 +22,7 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     end
     Counter.free(c)
   RUBY
-  EXPECTED = "true\ntrue\nfalse\n3.5\nn=7\nnil\n3.0\n1.5\n7\nTypeError\n"
+  EXPECTED = "true\ntrue\nfalse\n3.5\nn=7\nnil\nbcd7\nno=7\n3.0\n1.5\n7\nTypeError\n"
 
   VMS = {
     mruby: ["picoruby", <<~RUBY],
@@ -36,16 +39,26 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     RUBY
   }.freeze
 
-  VMS.each_key do |vm|
-    define_method("test_c_code_runs_on_#{vm}") do
-      run_gem(vm, "counter", PROGRAM, EXPECTED, Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include")
+  VMS.keys.product([[], ["--direct"]]).each do |vm, way|
+    define_method(["test_c_code_runs_on_#{vm}", *way].join) do
+      run_gem(vm, "counter", PROGRAM, EXPECTED, Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include", *way)
     end
 
-    define_method("test_the_live_example_runs_on_#{vm}") do
+    define_method(["test_the_live_example_runs_on_#{vm}", *way].join) do
       omit("LIVE_ROOT and CJSON_ROOT are required") if LIVE.empty? || CJSON.empty?
       run_gem(vm, "live", File.read("#{EXAMPLE}/prog.rb"), File.read("#{EXAMPLE}/prog.out"),
               "#{LIVE}/include/live.h", "#{EXAMPLE}/live_adapter.h", "--source", "#{LIVE}/live.c", "--source", "#{EXAMPLE}/live_adapter.c",
-              "--source", "#{CJSON}/cJSON.c", "-I", "#{LIVE}/include", "-I", CJSON, "-I", EXAMPLE)
+              "--source", "#{CJSON}/cJSON.c", "-I", "#{LIVE}/include", "-I", CJSON, "-I", EXAMPLE, *way)
+    end
+
+    define_method(["test_the_kana_example_runs_on_#{vm}", *way].join) do
+      omit("KANA_ROOT is required") if KANA.empty?
+      Dir.mktmpdir do |dir|
+        system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
+        sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{dir}/kana_dictionary.c"]
+        run_gem(vm, "kana", File.read("#{dir}/prog.rb"), "true\n65 readings, 0 wrong\n", "#{KANA}/include/kana_c.h", "#{KANA_EXAMPLE}/kana_adapter.h",
+                *sources.flat_map { ["--source", _1] }, "-I", "#{KANA}/include", "-I", KANA_EXAMPLE, *way)
+      end
     end
   end
 

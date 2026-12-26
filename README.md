@@ -25,7 +25,7 @@ c-mrbgem pins neither. The project that builds the gem chooses both versions.
 ## Usage
 
 ```
-c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]
+c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]
 ```
 
 - **Headers**: the functions and enum constants these files declare. What they include is read for its types only.
@@ -34,6 +34,9 @@ c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib nam
 - **`--lib`**: a library that the build links.
 - **`--prefix`**: what the Ruby names leave out. The default is `<name>_`.
 - **`-o`**: the gem name (`picoruby-<name>`) and the module (`my_dev` is `MyDev`). The default is the first header's name.
+
+- **`--direct`**: call the C without spinel. The gem has the same methods and carries no runtime, and its build needs
+  neither spinel nor spinel-mrbgem.
 
 Add the gem to your build_config with `conf.gem gemdir: "/path/to/build/picoruby-counter"`. On mruby/c, call
 `require "counter"` first.
@@ -61,7 +64,7 @@ such a function, write a C adapter whose header uses the types above, and pass b
 
 ## Cost
 
-The gem carries spinel's runtime. For six functions of `examples/live`'s library on mruby, against a binding written
+Without `--direct`, the gem carries spinel's runtime. For six functions of `examples/live`'s library on mruby, against a binding written
 by hand in C (2026-12-26, spinel `26b67777`):
 
 | | c-mrbgem's way | By hand |
@@ -82,6 +85,15 @@ On an ESP32-S3 firmware (ESP-IDF v5.5.4, PicoRuby 4.1.0, mruby VM), measured in 
 | Heap over 6,000 rounds of three calls | 18,820 bytes in the first 1,000 rounds, then none |
 
 Each gem has its own copy of the runtime, so pass headers that ship together to one gem.
+
+With `--direct`, on the same firmware:
+
+| `examples/live`, `esp` and the test fixture together | Added to the image | Added static RAM |
+|---|---|---|
+| through spinel | 469,936 bytes | not measured |
+| `--direct` | 26,192 bytes | 49,248 bytes, of which 49,155 are the adapter's buffers |
+
+The free heap did not change over the same 6,000 rounds. The skill `c-mrbgem-direct` is the way from one to the other.
 
 ## ESP-IDF
 
@@ -116,6 +128,22 @@ ruby c-mrbgem.rb $LIVE_ROOT/include/live.h examples/live/live_adapter.h \
 
 The gem then holds copies of those sources, under their own licenses.
 
+`examples/kana` packs [kana-c-mini](https://github.com/kyoro/kana-c-mini), which turns Japanese text into its reading
+without a network. `prepare.rb` writes the dictionary as C and a program that checks 65 readings of kana-c-mini's own
+table. All 65 are right on both VMs of the host, and on the ESP32-S3 in QEMU with `--direct`.
+
+```sh
+KANA_ROOT=/path/to/kana-c-mini
+ruby examples/kana/prepare.rb $KANA_ROOT build
+ruby c-mrbgem.rb $KANA_ROOT/include/kana_c.h examples/kana/kana_adapter.h \
+  --source $KANA_ROOT/src/jdict.c --source $KANA_ROOT/src/kana_c.c --source $KANA_ROOT/src/kana_num.c \
+  --source examples/kana/kana_adapter.c --source build/kana_dictionary.c \
+  -I $KANA_ROOT/include -I examples/kana -o kana -d build --direct
+```
+
+The dictionary makes the ESP32 image larger than 2 MB. Move `storage` in the partition table, and define
+`LFS_FLASH_TARGET_OFFSET` as the same offset: PicoRuby does not read it from the table.
+
 ## Development
 
 ```sh
@@ -124,4 +152,4 @@ bundle exec rake test
 ```
 
 `test_picoruby_integration.rb` builds PicoRuby with each gem and runs it. It needs `SPINEL`, `SPINEL_MRBGEM` and
-`PICORUBY_ROOT` (a PicoRuby checkout), and for the example `LIVE_ROOT` and `CJSON_ROOT`.
+`PICORUBY_ROOT` (a PicoRuby checkout), and for the examples `LIVE_ROOT`, `CJSON_ROOT` and `KANA_ROOT`.

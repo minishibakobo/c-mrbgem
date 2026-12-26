@@ -5,6 +5,7 @@ Cの公開headerを読み、そのCを呼ぶRuby kernelを書いて、spinel-mrb
 - `lib/c_mrbgem/header.rb` — headerをclangのASTで読み、渡せる関数、渡せない関数と理由、enumの定数にする
 - `lib/c_mrbgem/kernel.rb` — spinelの`ffi_func`とmodule methodのRuby、定数のmrblib
 - `lib/c_mrbgem/sources.rb` — gemに入れる`.c`と、それがincludeするheader
+- `lib/c_mrbgem/direct.rb` — `--direct`: spinelを使わず、Cを直接呼ぶtyped entryとbindingのgem
 - `lib/c_mrbgem/gem.rb` — spinel-mrbgemを呼び、Cと定数を足す
 - `lib/c_mrbgem/cli.rb` — コマンドライン
 
@@ -19,4 +20,4 @@ Cの公開headerを読み、そのCを呼ぶRuby kernelを書いて、spinel-mrb
 ## 二段構え
 
 1. このtoolで速く動かす。spinelのruntimeが載る (READMEの「Cost」)。
-2. サイズか速度が実測で足りないgemだけ、spinelを外した`binding.c`にする。手順はskillにする (未作成)。1と同じprogramを両方で走らせ、出力の一致を確かめる。
+2. サイズか速度が実測で足りないgemだけ、`--direct`でspinelを外す。同じprogramを両方で走らせ、出力の一致を確かめる。手順はskill `c-mrbgem-direct`。

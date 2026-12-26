@@ -6,5 +6,6 @@ end
 require "c_mrbgem/header"
 require "c_mrbgem/kernel"
 require "c_mrbgem/sources"
+require "c_mrbgem/direct"
 require "c_mrbgem/gem"
 require "c_mrbgem/cli"
