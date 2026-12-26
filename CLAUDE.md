@@ -4,7 +4,7 @@ Cの公開headerを読み、そのCを呼ぶRuby kernelを書いて、spinel-mrb
 
 - `lib/c_mrbgem/header.rb` — headerをclangのASTで読み、渡せる関数、渡せない関数と理由、enumの定数にする
 - `lib/c_mrbgem/kernel.rb` — spinelの`ffi_func`とmodule methodのRuby、定数のmrblib
-- `lib/c_mrbgem/sources.rb` — gemに入れる`.c`と、それがincludeするheader
+- `lib/c_mrbgem/sources.rb` — gemに入れるCとC++と、それがincludeするheader。`c/`に元の並びで置く。`src/`に`.cpp`を置くと、mrubyがVM全体をC++の例外に切り替えるため
 - `lib/c_mrbgem/direct.rb` — `--direct`: spinelを使わず、Cを直接呼ぶtyped entryとbindingのgem
 - `lib/c_mrbgem/gem.rb` — spinel-mrbgemを呼び、Cと定数を足す
 - `lib/c_mrbgem/cli.rb` — コマンドライン

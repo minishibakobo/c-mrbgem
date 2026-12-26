@@ -5,6 +5,8 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   LIVE = ENV.fetch("LIVE_ROOT", "")
   CJSON = ENV.fetch("CJSON_ROOT", "")
   KANA = ENV.fetch("KANA_ROOT", "")
+  KOYORI = ENV.fetch("KOYORI_ROOT", "")
+  KOYORI_EXAMPLE = File.expand_path("../examples/koyori", __dir__)
   KANA_EXAMPLE = File.expand_path("../examples/kana", __dir__)
   EXAMPLE = File.expand_path("../examples/live", __dir__)
 
@@ -55,16 +57,33 @@ class TestPicorubyIntegration < Test::Unit::TestCase
       omit("KANA_ROOT is required") if KANA.empty?
       Dir.mktmpdir do |dir|
         system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
-        sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{dir}/kana_dictionary.c"]
-        run_gem(vm, "kana", File.read("#{dir}/prog.rb"), "true\n65 readings, 0 wrong\n", "#{KANA}/include/kana_c.h", "#{KANA_EXAMPLE}/kana_adapter.h",
-                *sources.flat_map { ["--source", _1] }, "-I", "#{KANA}/include", "-I", KANA_EXAMPLE, *way)
+        run_gem(vm, "kana", File.read("#{dir}/prog.rb"), "true\n65 readings, 0 wrong\n", *kana(dir), *way)
+      end
+    end
+
+    define_method(["test_the_koyori_example_runs_on_#{vm}", *way].join) do
+      omit("KANA_ROOT and KOYORI_ROOT are required") if KANA.empty? || KOYORI.empty?
+      Dir.mktmpdir do |dir|
+        system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
+        capture_output { CMrbgem::CLI.run([*kana(dir), "-o", "kana", "-d", dir, *way]) }
+        sources = ["#{KOYORI_EXAMPLE}/koyori_adapter.cpp", *%w[koyori KoyoriVoice frontend/reading].map { "#{KOYORI}/src/#{_1}.cpp" }]
+        run_gem(vm, "koyori", File.read("#{KOYORI_EXAMPLE}/prog.rb"), File.read("#{KOYORI_EXAMPLE}/prog.out"), "#{KOYORI_EXAMPLE}/koyori_adapter.h",
+                *sources.flat_map { ["--source", _1] }, "-I", "#{KOYORI}/src", "-I", KOYORI_EXAMPLE, *way, with: { "kana" => dir }) { |out| out.gsub(/^\h{4,}\n/, "") }
       end
     end
   end
 
-  # Writes the gem that +args+ describe, builds PicoRuby for +vm+ with it and runs +program+.
-  #: (Symbol, String, String, String, *String) -> void
-  def run_gem(vm, name, program, expected, *args)
+  # The arguments for the kana gem, whose dictionary is in +dir+.
+  #: (String) -> Array[String]
+  def kana(dir)
+    sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{dir}/kana_dictionary.c"]
+    ["#{KANA}/include/kana_c.h", "#{KANA_EXAMPLE}/kana_adapter.h", *sources.flat_map { ["--source", _1] }, "-I", "#{KANA}/include", "-I", KANA_EXAMPLE]
+  end
+
+  # Writes the gem that +args+ describe, builds PicoRuby for +vm+ with it and the gems of +with+, each the directory
+  # that holds a gem by the gem's name, and runs +program+. The block changes the output before the comparison.
+  #: (Symbol, String, String, String, *String, ?with: Hash[String, String]) ?{ (String) -> String } -> void
+  def run_gem(vm, name, program, expected, *args, with: {})
     omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
     bin, config = VMS.fetch(vm)
     Dir.mktmpdir do |dir|
@@ -73,14 +92,13 @@ class TestPicorubyIntegration < Test::Unit::TestCase
         MRuby::Build.new do |conf|
           conf.toolchain
           conf.cc.defines << "PICORB_PLATFORM_POSIX"
-        #{config.gsub(/^/, '  ')}  conf.gem gemdir: "#{dir}/picoruby-#{name}"
-        end
+        #{config.gsub(/^/, '  ')}#{{ **with, name => dir }.map { |gem, at| "  conf.gem gemdir: \"#{at}/picoruby-#{gem}\"\n" }.join}end
       RUBY
       out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j4", chdir: ROOT)
       assert status.success?, out.lines.last(30).join
-      File.write("#{dir}/prog.rb", (vm == :mrubyc ? %(require "#{name}"\n) : "") + program)
+      File.write("#{dir}/prog.rb", (vm == :mrubyc ? [*with.keys, name].map { %(require "#{_1}"\n) }.join : "") + program)
       out, = Open3.capture2e("#{dir}/build/host/bin/#{bin}", "#{dir}/prog.rb")
-      assert_equal expected, out
+      assert_equal expected, block_given? ? yield(out) : out
     end
   end
 end

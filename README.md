@@ -1,6 +1,6 @@
 # c-mrbgem
 
-c-mrbgem packs C code as a PicoRuby mrbgem. It reads the code's public headers, writes the Ruby that calls
+c-mrbgem packs C and C++ code as a PicoRuby mrbgem. It reads the code's public headers, writes the Ruby that calls
 each function, and has [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem) build the gem for both
 PicoRuby VMs, mruby and mruby/c.
 
@@ -29,7 +29,8 @@ c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib nam
 ```
 
 - **Headers**: the functions and enum constants these files declare. What they include is read for its types only.
-- **`--source`**: a `.c` file to build into the gem. The headers it includes come with it. Without `--source`,
+- **`--source`**: a `.c`, `.cc`, `.cpp` or `.cxx` file to build into the gem. The headers it includes come with it. The
+  public header of C++ code declares its functions `extern "C"`, and an exception must not leave them. Without `--source`,
   the gem holds the binding alone and the firmware or `--lib` links the C.
 - **`--lib`**: a library that the build links.
 - **`--prefix`**: what the Ruby names leave out. The default is `<name>_`.
@@ -144,6 +145,21 @@ ruby c-mrbgem.rb $KANA_ROOT/include/kana_c.h examples/kana/kana_adapter.h \
 The dictionary makes the ESP32 image larger than 2 MB. Move `storage` in the partition table, and define
 `LFS_FLASH_TARGET_OFFSET` as the same offset: PicoRuby does not read it from the table.
 
+`examples/koyori` has PicoRuby speak: kana-c-mini reads the text, and [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano),
+which is C++, makes the sound. `wav.rb` turns the program's output into WAV files.
+
+```sh
+KOYORI_ROOT=/path/to/Koyori-TTS-Nano
+ruby c-mrbgem.rb examples/koyori/koyori_adapter.h --source examples/koyori/koyori_adapter.cpp \
+  --source $KOYORI_ROOT/src/koyori.cpp --source $KOYORI_ROOT/src/KoyoriVoice.cpp --source $KOYORI_ROOT/src/frontend/reading.cpp \
+  -I $KOYORI_ROOT/src -I examples/koyori -o koyori -d build --direct
+picoruby examples/koyori/prog.rb | ruby examples/koyori/wav.rb out
+```
+
+On the mruby VM of the host the samples are those of the same C++ called without PicoRuby, byte for byte. On the ESP32-S3 in
+QEMU a sample differs from the host's by 4 of 32,767 at most (2026-12-26). The firmware with both gems is 2,463,360 bytes.
+Koyori spells Latin letters out, so write a name in kana. Its model and voice have their own terms.
+
 ## Development
 
 ```sh
@@ -152,4 +168,4 @@ bundle exec rake test
 ```
 
 `test_picoruby_integration.rb` builds PicoRuby with each gem and runs it. It needs `SPINEL`, `SPINEL_MRBGEM` and
-`PICORUBY_ROOT` (a PicoRuby checkout), and for the examples `LIVE_ROOT`, `CJSON_ROOT` and `KANA_ROOT`.
+`PICORUBY_ROOT` (a PicoRuby checkout), and for the examples `LIVE_ROOT`, `CJSON_ROOT`, `KANA_ROOT` and `KOYORI_ROOT`.
