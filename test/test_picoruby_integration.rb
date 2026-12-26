@@ -7,6 +7,7 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   KANA = ENV.fetch("KANA_ROOT", "")
   KOYORI = ENV.fetch("KOYORI_ROOT", "")
   KOYORI_EXAMPLE = File.expand_path("../examples/koyori", __dir__)
+  SPEECH_EXAMPLE = File.expand_path("../examples/speech", __dir__)
   KANA_EXAMPLE = File.expand_path("../examples/kana", __dir__)
   EXAMPLE = File.expand_path("../examples/live", __dir__)
 
@@ -62,23 +63,26 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     end
 
     define_method(["test_the_koyori_example_runs_on_#{vm}", *way].join) do
+      omit("KOYORI_ROOT is required") if KOYORI.empty?
+      run_gem(vm, "koyori", File.read("#{KOYORI_EXAMPLE}/prog.rb"), File.read("#{KOYORI_EXAMPLE}/prog.out"), *koyori, *way)
+    end
+
+    define_method(["test_the_speech_example_runs_on_#{vm}", *way].join) do
       omit("KANA_ROOT and KOYORI_ROOT are required") if KANA.empty? || KOYORI.empty?
       Dir.mktmpdir do |dir|
         system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
         capture_output { CMrbgem::CLI.run([*kana(dir), "-o", "kana", "-d", dir, *way]) }
-        sources = ["#{KOYORI_EXAMPLE}/koyori_adapter.cpp", *%w[koyori KoyoriVoice frontend/reading].map { "#{KOYORI}/src/#{_1}.cpp" }]
-        run_gem(vm, "koyori", File.read("#{KOYORI_EXAMPLE}/prog.rb"), File.read("#{KOYORI_EXAMPLE}/prog.out"), "#{KOYORI_EXAMPLE}/koyori_adapter.h",
-                *sources.flat_map { ["--source", _1] }, "-I", "#{KOYORI}/src", "-I", KOYORI_EXAMPLE, *way, with: { "kana" => dir }) { |out| out.gsub(/^\h{4,}\n/, "") }
+        run_gem(vm, "koyori", File.read("#{SPEECH_EXAMPLE}/prog.rb"), File.read("#{SPEECH_EXAMPLE}/prog.out"), *koyori, *way, with: { "kana" => dir }) { |out| out.gsub(/^\h{4,}\n/, "") }
       end
     end
   end
 
   VMS.each_key do |vm|
-    define_method("test_the_koyori_example_is_one_line_of_a_build_config_on_#{vm}") do
-      omit("PICORUBY_ROOT and KOYORI_ROOT are required") if ROOT.empty? || KOYORI.empty?
+    define_method("test_the_speech_example_is_one_line_of_a_build_config_on_#{vm}") do
+      omit("PICORUBY_ROOT is required") if ROOT.empty?
       Dir.mktmpdir do |dir|
-        out = build_and_run(vm, dir, "  conf.gem gemdir: #{KOYORI_EXAMPLE.inspect}\n", %w[kana koyori], File.read("#{KOYORI_EXAMPLE}/prog.rb"))
-        assert_equal File.read("#{KOYORI_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, "")
+        out = build_and_run(vm, dir, "  conf.gem gemdir: #{SPEECH_EXAMPLE.inspect}\n", %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
+        assert_equal File.read("#{SPEECH_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, "")
       end
     end
   end
@@ -88,6 +92,13 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   def kana(dir)
     sources = [*%w[jdict kana_c kana_num].map { "#{KANA}/src/#{_1}.c" }, "#{KANA_EXAMPLE}/kana_adapter.c", "#{dir}/kana_dictionary.c"]
     ["#{KANA}/include/kana_c.h", "#{KANA_EXAMPLE}/kana_adapter.h", *sources.flat_map { ["--source", _1] }, "-I", "#{KANA}/include", "-I", KANA_EXAMPLE]
+  end
+
+  # The arguments for the koyori gem.
+  #: () -> Array[String]
+  def koyori
+    sources = ["#{KOYORI_EXAMPLE}/koyori_adapter.cpp", *%w[koyori KoyoriVoice frontend/reading].map { "#{KOYORI}/src/#{_1}.cpp" }]
+    ["#{KOYORI_EXAMPLE}/koyori_adapter.h", *sources.flat_map { ["--source", _1] }, "-I", "#{KOYORI}/src", "-I", KOYORI_EXAMPLE]
   end
 
   # Writes the gem that +args+ describe, builds PicoRuby for +vm+ with it and the gems of +with+, each the directory

@@ -1,6 +1,6 @@
 # 紹介記事を書く時の事実集
 
-c-mrbgemを紹介する文章を書く人とAIのための、確かめた事実と、書いてはいけないこと。数字と使い方の元は`README.md`と、読み上げの始め方の`examples/koyori/README.md`で、食い違えばそちらが正しい。
+c-mrbgemを紹介する文章を書く人とAIのための、確かめた事実と、書いてはいけないこと。数字と使い方の元は`README.md`と、読み上げの始め方の`examples/speech/README.md`で、食い違えばそちらが正しい。
 
 ## 一言で
 
@@ -13,7 +13,7 @@ CやC++のライブラリを、短い`mrbgem.rake`を書くだけでPicoRubyか�
 3. **実例はPicoRubyの日本語読み上げ。** 漢字かな交じり文を読みに変えるkana-c-mini (C) と、声にするKoyori-TTS Nano (C++) を、1行で組み込む。APIキーも実行時の通信も要らない。
 4. **推測しない。** headerから意味が分からない関数は、理由を表示して外す。
 
-c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskillの呼び方と、「Wrap a library by hand」の`mrbgem.rake`、build_configの1行、Rubyの1行。日本語の読み上げは別の話題として分け、案内する先は`examples/koyori/README.md`。
+c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskillの呼び方と、「Wrap a library by hand」の`mrbgem.rake`、build_configの1行、Rubyの1行。日本語の読み上げは別の話題として分け、案内する先は`examples/speech/README.md`。
 
 ## 開発の流れ (2026-12-26)
 
@@ -35,8 +35,8 @@ c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskill�
 
 ## 権利と表記
 
-- kana-c-miniはMIT (Kyosuke Inoue、ayutaz)。辞書のdataには別の権利表示がある。
-- Koyori-TTS Nanoのcodeは Apache-2.0。モデルと声には専用の条件がある (`examples/koyori/README.md`の「Terms」のlink)。
+- kana-c-miniはMIT (Kyosuke Inoue、ayutaz)。辞書のdataには別の権利表示がある (`examples/kana/README.md`の「Terms」)。
+- Koyori-TTS Nanoのcodeは Apache-2.0。モデルと声には専用の条件がある (`examples/koyori/README.md`の「Terms」)。
 - 音声を記事で聞かせる時は、完成した記事の一部として載せ、素材として配らない。表記の例: 「音声合成：Koyori-TTS Nano（Koyori）」。
 - c-mrbgem自体はMITで、上流のcode、辞書、モデルを含まない。build時に取得するため、上流の条件はc-mrbgemのlicenseを変えない。条件が付くのは、それらを含むfirmwareを他の人に配る時。
 - 2つのライブラリの作者への謝辞とlinkを入れる。
