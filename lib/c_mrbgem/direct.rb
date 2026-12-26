@@ -71,10 +71,12 @@ module CMrbgem
       end
     end
 
+    # spinel-mrbgem's Library of the entries, with the members that the loaded version has.
     #: () -> untyped
     def library
-      SpinelMrbgem::Library.new(name: @name, kernel_c: "", kernel_h: "", entries: pairs.map(&:last), runtime_dir: "", defines: [],
-                                cflags: [], libs: [], ldflags: [], sources: [], newlib: false, classes: [])
+      members = { name: @name, kernel_c: "", kernel_h: "", entries: pairs.map(&:last), runtime_dir: "", defines: [],
+                  cflags: [], libs: [], ldflags: [], sources: [], newlib: false, classes: [] }
+      SpinelMrbgem::Library.new(**members.slice(*SpinelMrbgem::Library.members))
     end
 
     # A string argument that has no NUL after it is copied, and the copy lives until the entry's next call.

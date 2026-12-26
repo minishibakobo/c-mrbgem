@@ -73,12 +73,13 @@ On mruby the module is there when the VM starts. On mruby/c, `require "counter"`
 | `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
-| `tool:` | a checkout of spinel-mrbgem |
+| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
 | `direct:` | `false` builds through spinel (see [Cost](#cost)) |
 
 `CMrbgem::Build.fetch(url, sha)` gives a checkout of a git repository at a commit, so a library's code need not be in
 your project. `examples/kana/mrbgem.rake` and `examples/koyori/mrbgem.rake` do that. mruby takes one `path:` from a
-repository, so `examples/koyori` adds `examples/kana` itself.
+repository, so `examples/koyori` adds `examples/kana` itself. Both take `tool:` from the environment variable `SPINEL_MRBGEM` when it is
+set, for a build that has a spinel-mrbgem of its own.
 
 ## What crosses
 

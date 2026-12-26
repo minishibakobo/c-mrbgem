@@ -52,9 +52,10 @@ module CMrbgem
       end
     end
 
-    # Loads spinel-mrbgem from its checkout +root+.
+    # Loads spinel-mrbgem from its checkout +root+, unless the process has loaded one.
     #: (String?) -> void
     def load_tool(root)
+      return if defined?(SpinelMrbgem::Binding)
       lib = File.expand_path("lib", root.to_s)
       raise Error, "set SPINEL_MRBGEM to a checkout of spinel-mrbgem" if root.to_s.empty? || !File.file?(File.join(lib, "spinel_mrbgem.rb"))
       $LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
