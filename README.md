@@ -66,23 +66,37 @@ lib = "/path/to/your-library"
 - [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem), which c-mrbgem uses to write the binding. The `tool:`
   line above fetches it.
 
-## Reference
+## How it works
 
-`CMrbgem::Build.fetch(url, sha)` gives the directory of a git repository's checkout at a commit.
+A C header already says nearly everything a binding needs. From
 
-`CMrbgem::Build.gem(name, ...)` writes the gem `picoruby-<name>`. It takes:
+```c
+size_t levenshtein(const char *a, const char *b);
+```
 
-| Argument | |
-|---|---|
-| `headers:` | the headers whose functions and enum constants Ruby gets. What they include is read for its types only |
-| `sources:` | `.c`, `.cc`, `.cpp` and `.cxx` files to build into the gem, with the headers they include. Leave it out when the firmware links the C |
-| `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
-| `prefix:` | what the Ruby names leave out; `<name>_` when not given |
-| `license:` | `spec.license` |
-| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
-| `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
+c-mrbgem knows the function's name, that it takes two strings, and that it returns an integer. The binding follows from
+that: check that Ruby passed two Strings, hand them to C, call, and turn the result into an Integer. Each type is
+converted the same way in every function, so the declaration is enough to write the code.
 
-## What crosses
+While PicoRuby is being built, `CMrbgem::Build.gem`
+
+1. has clang parse the headers, and takes the functions and enum constants they declare;
+2. writes the binding for each function whose types it can convert, for mruby and mruby/c;
+3. has clang list the headers that the sources include, and copies both into the build directory;
+4. hands the result to the build, as an ordinary mrbgem.
+
+What is left for `mrbgem.rake` is what no header says: where the library is, and which of its files to use.
+
+### What you keep in version control
+
+Your `mrbgem.rake` and its line in `build_config.rb`; also the c-mrbgem submodule if you use one, and [an
+adapter](#an-adapter) if you write one. The binding, the copies of the sources and the fetched repositories are all in
+`c-mrbgem/` of PicoRuby's build directory. The build writes them again, so there is no generated code to commit, review
+or update.
+
+## Limits
+
+Only what a declaration states is used, and nothing is guessed. These types cross:
 
 | C | Ruby |
 |---|---|
@@ -92,17 +106,34 @@ lib = "/path/to/your-library"
 | `const char *` | String; a returned `NULL` is `nil` |
 | a pointer to a struct the headers leave incomplete | Integer, the address |
 
-A function with anything else is left out, and the build names it with the reason: `char *` and other pointers to
-memory, `void *`, structs, callbacks, variable arguments, `static` functions, `char`, and 64-bit integers. For
-such a function, write [an adapter](#an-adapter).
+A function with anything else is left out, and the build names it with the reason:
 
-- A method takes the C function's arguments one for one, and returns what it returns: an error code raises nothing.
+| Left out | Because |
+|---|---|
+| `char *`, `uint8_t *`, `void *` and other pointers to memory | the declaration does not say how large the memory is, or whether C reads or writes it |
+| callbacks | it does not say when, or on which task, C calls back, and C must not call the VM |
+| structs, by value or with their members in the header | they have no Ruby value |
+| 64-bit integers | an integer crosses in the width of a pointer, 32 bits on a 32-bit board |
+| variable arguments | the declaration does not say what they are |
+| `static` and `inline` functions | there is no symbol to call |
+| plain `char` | it can be a number or a letter |
+
+To use such a function, write [an adapter](#an-adapter).
+
+What a declaration does not say about the functions that do cross is left to you:
+
+- An error code is returned as it is, and raises nothing.
 - A handle is a plain address. Ruby neither frees it nor checks it, so a wrong one crashes the program.
 - A String argument ends at its first NUL byte, and C must not keep its pointer after the call. Binary data cannot be
   returned as a String.
-- C must not call the VM. A callback that runs on another task belongs in C.
+
+And about the library as a whole:
+
 - C++ is reached through functions its header declares `extern "C"`. A C++ class needs an adapter, and an exception must
   not leave it.
+- Constants come from enums. A `#define` does not reach Ruby.
+- The library's own build (configure, CMake) is not run. What it would set goes in `sources:`, `includes:`, `defines:` and
+  `libs:`.
 - The Ruby name is the C name without `prefix:`: `levenshtein_n` is `Levenshtein.n`. A name that every Ruby module
   already has, such as `hash`, keeps the prefix.
 
@@ -118,6 +149,22 @@ CMrbgem::Build.gem("name",
   includes: [__dir__, "#{lib}/include"],
   tool: ...)
 ```
+
+## Reference
+
+`CMrbgem::Build.fetch(url, sha)` gives the directory of a git repository's checkout at a commit.
+
+`CMrbgem::Build.gem(name, ...)` writes the gem `picoruby-<name>`. It takes:
+
+| Argument | |
+|---|---|
+| `headers:` | the headers whose functions and enum constants Ruby gets. What they include is read for its types only |
+| `sources:` | `.c`, `.cc`, `.cpp` and `.cxx` files to build into the gem, with the headers they include. Leave it out when the firmware links the C |
+| `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
+| `prefix:` | what the Ruby names leave out; `<name>_` when not given |
+| `license:` | `spec.license` |
+| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
+| `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
 
 ## Boards
 
