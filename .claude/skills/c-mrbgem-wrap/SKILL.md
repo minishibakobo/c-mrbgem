@@ -14,6 +14,7 @@ c-mrbgemの`README.md`を先に読む。引数、渡せる型、外れる関数�
 
 - URLなら、scratchにcloneして読む。使うcommitは、最新のrelease tagか、無ければ既定branchの先頭を、40桁のshaで決める。
 - 公開header、それを実装するsource、要るmacroとinclude pathを、READMEとbuildの定義 (Makefile、CMakeLists.txt) から選ぶ。testとsampleのsourceは入れない。
+- `.a`で配られるもの、Rustなどほかの言語のものは、C headerと、buildのtargetごとの`.a`を用意し、`archives:`に渡す (READMEの「A static library」)。
 - licenseを確かめ、`license:`に書く。
 - 使う機能が言われていなければ、公開headerの全部を対象にする。
 

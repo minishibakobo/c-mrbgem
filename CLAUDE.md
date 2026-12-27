@@ -6,8 +6,9 @@ CとC++の公開headerを読み、PicoRubyのbuildの途中でmrbgemを書くtoo
 - `lib/c_mrbgem/kernel.rb` — Rubyから見えるmodule、method名、定数
 - `lib/c_mrbgem/sources.rb` — gemに入れるCとC++と、それがincludeするheader。`c/`に元の並びで置く。`src/`に`.cpp`を置くと、mrubyがVM全体をC++の例外に切り替えるため
 - `lib/c_mrbgem/entries.rb` — Cを直接呼ぶtyped entry。spinel-mrbgemの契約に合わせ、bindingとheaderはspinel-mrbgemが書く
+- `lib/c_mrbgem/archives.rb` — gemに入れる`.a`。`archive/`に置き、gemのobjectとまとめて1つのobjectに封じる
 - `lib/c_mrbgem/gem.rb` — gemのdirectoryを書く
-- `lib/c_mrbgem/build.rb` — `mrbgem.rake`から呼ぶ`CMrbgem::Build` (`gem`、`fetch`、`dir`)
+- `lib/c_mrbgem/build.rb` — `mrbgem.rake`から呼ぶ`CMrbgem::Build` (`gem`、`fetch`、`dir`)。`entries`はVM以外から呼ぶ側 (picoruby-multicore) のため
 - `lib/c_mrbgem/cli.rb` — コマンドライン
 - `examples/` — `kana`と`koyori`はライブラリを1つずつ包み、`speech`はその2つを足す。どれも`conf.gem github:, path:`でそのまま使われる
 

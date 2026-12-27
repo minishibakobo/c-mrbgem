@@ -10,4 +10,4 @@ CMrbgem::Build.gem("kana",
   sources: [*%w[jdict kana_c kana_num].map { "#{kana}/src/#{_1}.c" }, "#{__dir__}/kana_adapter.c", dictionary],
   includes: [__dir__, "#{kana}/include"],
   license: ["MIT", "BSD-3-Clause"],
-  tool: ENV["SPINEL_MRBGEM"] || CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
+  tool: ENV["SPINEL_MRBGEM"] || CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "b11ad25d42ee14c17550a1357b8eb7b1d2341f4b"))

@@ -6,6 +6,7 @@ end
 require_relative "c_mrbgem/header"
 require_relative "c_mrbgem/kernel"
 require_relative "c_mrbgem/sources"
+require_relative "c_mrbgem/archives"
 require_relative "c_mrbgem/entries"
 require_relative "c_mrbgem/gem"
 require_relative "c_mrbgem/build"

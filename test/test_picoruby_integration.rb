@@ -28,6 +28,16 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   RUBY
   EXPECTED = "true\ntrue\nfalse\n3.5\nn=7\nnil\nbcd7\nno=7\n3.0\n1.5\n7\nTypeError\n"
 
+  ARCHIVES = File.expand_path("fixtures/archive", __dir__)
+
+  ARCHIVE_PROGRAM = <<~'RUBY'
+    p Left.total(5), Right.total(5), Left.total(-1)
+    a = Left.label(3)
+    b = Right.label(3)
+    p a, b
+  RUBY
+  ARCHIVE_EXPECTED = "10\n100\n-1\n\"shelf 3\"\n\"shelf 30\"\n"
+
   VMS = {
     mruby: ["picoruby", <<~RUBY],
       conf.cc.defines.concat(%w[MRB_INT64 MRB_NO_BOXING MRB_UTF8_STRING])
@@ -62,6 +72,15 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   VMS.each_key do |vm|
     define_method("test_c_code_runs_on_#{vm}") do
       assert_equal EXPECTED, run_with_gems(vm, %w[counter], PROGRAM)
+    end
+
+    define_method("test_two_cpp_static_libraries_of_the_same_names_run_on_#{vm}") do
+      assert_equal ARCHIVE_EXPECTED, run_with_gems(vm, %w[left right], ARCHIVE_PROGRAM)
+    end
+
+    define_method("test_a_rust_static_library_runs_on_#{vm}") do
+      omit("rustc is required") unless rustc?
+      assert_equal "3\n8\n-1\n", run_with_gems(vm, %w[words], %(p Words.count("a b  c"), Words.checked_double(4), Words.checked_double(0x7fffffff)\n))
     end
 
     define_method("test_the_live_example_runs_on_#{vm}") do
@@ -113,10 +132,34 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   #: () -> Hash[String, Array[String]]
   def gems
     all = { "counter" => [Fixtures::COUNTER_H, "--source", "#{Fixtures::COUNTER}/counter.c", "-I", "#{Fixtures::COUNTER}/include"] }
+    all["left"] = shelf("left", 1)
+    all["right"] = shelf("right", 10)
+    all["words"] = words if rustc?
     all["live"] = live unless LIVE.empty? || CJSON.empty?
     all["kana"] = kana unless KANA.empty?
     all["koyori"] = koyori unless KOYORI.empty?
     all
+  end
+
+  #: () -> bool
+  def rustc? = system("rustc", "--version", out: File::NULL, err: File::NULL) == true
+
+  # A static library of shelf.cpp whose public functions start with +side+.
+  #: (String, Integer) -> Array[String]
+  def shelf(side, step)
+    archive = "#{self.class.dir}/lib#{side}.a"
+    unless File.file?(archive)
+      system("c++", "-std=c++17", "-O1", "-DSIDE=#{side}", "-DSTEP=#{step}", "-c", "#{ARCHIVES}/shelf.cpp", "-o", "#{archive}.o", exception: true)
+      system("ar", "rcs", archive, "#{archive}.o", exception: true)
+    end
+    ["#{ARCHIVES}/#{side}.h", "--archive", archive, "--lib", RUBY_PLATFORM.include?("darwin") ? "c++" : "stdc++"]
+  end
+
+  #: () -> Array[String]
+  def words
+    archive = "#{self.class.dir}/libwords.a"
+    system("rustc", "--edition", "2021", "-O", "--crate-type", "staticlib", "#{ARCHIVES}/words.rs", "-o", archive, exception: true) unless File.file?(archive)
+    ["#{ARCHIVES}/words.h", "--archive", archive]
   end
 
   #: () -> Array[String]

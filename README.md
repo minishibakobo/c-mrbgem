@@ -52,7 +52,7 @@ my-project/
    CMrbgem::Build.gem("levenshtein",
      headers: ["#{lib}/levenshtein.h"],
      sources: ["#{lib}/levenshtein.c"],
-     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
+     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "b11ad25d42ee14c17550a1357b8eb7b1d2341f4b"))
    ```
 
 3. Add the gem to `build_config.rb`, and build PicoRuby.
@@ -78,6 +78,27 @@ On mruby the module is there when the VM starts. On mruby/c, `require "levenshte
 lib = "/path/to/your-library"
 ```
 
+### A static library
+
+A library that comes as a `.a` file, or is written in another language, is wrapped by its C header. This is a Rust crate
+built as a `staticlib`, whose functions are `extern "C"`:
+
+```ruby
+CMrbgem::Build.gem("words",
+  headers: ["#{__dir__}/words.h"],
+  archives: ["#{__dir__}/#{MRuby::Build.current.name}/libwords.a"],
+  tool: ...)
+```
+
+c-mrbgem does not build the `.a`. It must be for the target of the PicoRuby build, so a project with a host build and a
+board build has one for each. What the library's language needs at the link goes in `libs:`, such as `stdc++` for C++, or `c++`
+on macOS.
+
+The gem's objects and what they use of the `.a` are linked into one object that shows only the gem's own functions. So
+two libraries with functions of the same name, or two of the same language, do not collide, and a firmware that links
+only `libmruby.a`, such as an ESP-IDF one, gets the library with it.
+
+## Requirements
 ## Requirements
 
 - Ruby 3.2 or later, `git`, and `clang` to read the headers, on the machine that builds PicoRuby. A cross compiler
@@ -101,7 +122,7 @@ While PicoRuby is being built, `CMrbgem::Build.gem`
 
 1. has clang parse the headers, and takes the functions and enum constants they declare;
 2. writes the binding for each function whose types it can convert, for mruby and mruby/c;
-3. has clang list the headers that the sources include, and copies both into the build directory;
+3. has clang list the headers that the sources include, and copies both, and the static libraries, into the build directory;
 4. hands the result to the build, as an ordinary mrbgem.
 
 What is left for `mrbgem.rake` is what no header says: where the library is, and which of its files to use.
@@ -179,11 +200,20 @@ CMrbgem::Build.gem("name",
 |---|---|
 | `headers:` | the headers whose functions and enum constants Ruby gets. What they include is read for its types only |
 | `sources:` | `.c`, `.cc`, `.cpp` and `.cxx` files to build into the gem, with the headers they include. Leave it out when the firmware links the C |
+| `archives:` | [static libraries](#a-static-library), `.a` files, to build into the gem |
 | `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
-| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
+| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `archives:` needs `b11ad25` or later |
 
+### For a caller other than the VM
+
+`CMrbgem::Build.entries(spec, name, dir:, headers:, tool:, ...)` builds the same C without a binding, inside the spec block of
+another gem. It returns the functions as spinel-mrbgem's `Library`, one object, and the include directory of the header that
+declares them. The object holds a copy of the C of its own, with its own static variables.
+[picoruby-multicore](https://github.com/minishibakobo/picoruby-multicore) runs C on another core this way.
+
+## Boards
 ## Boards
 
 ### ESP32
@@ -218,12 +248,15 @@ build that has a spinel-mrbgem of its own.
 |---|---|---|---|
 | levenshtein.c, as above, on macOS | from git | from a local directory | no |
 | the small C library of the tests | yes | yes | yes |
+| two C++ static libraries with functions of the same names | yes | yes | one behind the VM, one on the other core |
+| a Rust static library (`std`, a caught panic) | yes | yes | no |
 | `examples/live` | yes | yes | yes |
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
 | `examples/koyori` | yes | yes | yes |
 | `examples/speech` | yes | yes | yes |
 
-- The host columns hold on macOS too, with Xcode's clang.
+- The host columns hold on macOS too, with Xcode's clang, but for the two rows of static libraries, which have been tried on
+  Linux only (2026-12-27).
 - The skill `c-mrbgem-wrap` was tried on macOS, on mruby, with two libraries that need an adapter:
   [stmr.c](https://github.com/wooorm/stmr.c) and [tiny-regex-c](https://github.com/kokke/tiny-regex-c). Both give the results of
   the library's own test data, 23,531 words and 82 patterns.
@@ -248,7 +281,7 @@ SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source lev
 ```
 
 ```
-c-mrbgem <header.h>... [--source file]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]
+c-mrbgem <header.h>... [--source file]... [--archive lib.a]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]
 ```
 
 `examples/live` is built from the command line:

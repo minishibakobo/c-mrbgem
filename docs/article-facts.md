@@ -18,7 +18,7 @@ c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskill�
 ## 開発の流れ (2026-12-26)
 
 - きっかけは、OpenAIのopenai-live-esp32をmrbgemにしたいが、1つずつ作るのは大変、という話。
-- 最初はspinel (RubyをCにcompileするcompiler) 経由で動かした。gemごとにruntimeが入り、3つで約470 KB増えた。spinelを外した形では約26 KB。
+- 最初はspinel (RubyをCにcompileするcompiler) 経由で動かした。gemごとにruntimeが入り、3つで約470 KB増えた。spinelを外した形では約26 KB。今はこの形だけを持つ。
 - 別のライブラリを通すたびに不具合が見つかった。kana-c-miniの`1u`で、enumの値の読み違いが分かった。
 - 「PicoRuby」は、Koyoriが英字を1文字ずつ読むので「ピーアイシーオー…」になった。カナで「ピコルビー」と渡すと、音声認識でもそう聞き取れた。
 
