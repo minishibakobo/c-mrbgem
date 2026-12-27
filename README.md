@@ -52,7 +52,7 @@ my-project/
    CMrbgem::Build.gem("levenshtein",
      headers: ["#{lib}/levenshtein.h"],
      sources: ["#{lib}/levenshtein.c"],
-     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "0e97a3ff5aff34ad1ab5e0179b6b43b3079601d4"))
+     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "1ec4bef1aa93e71b763a8834e0234145152039c6"))
    ```
 
 3. Add the gem to `build_config.rb`, and build PicoRuby.
@@ -182,7 +182,7 @@ CMrbgem::Build.gem("name",
 | `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
-| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
+| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. The commit in [step 2](#wrap-a-library-by-hand) is the one the tests ran with |
 | `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
 
 ## Boards
@@ -213,11 +213,11 @@ build that has a spinel-mrbgem of its own.
 
 ## What has been checked
 
-2026-12-26, PicoRuby 4.1.0.
+PicoRuby 4.1.0.
 
 | | Host, mruby | Host, mruby/c | ESP32-S3 in QEMU, mruby |
 |---|---|---|---|
-| levenshtein.c, as above, on macOS | from git | from a local directory | no |
+| levenshtein.c, as above | from git | from git; on macOS from a local directory | no |
 | the small C library of the tests | yes | yes | yes |
 | `examples/live` | yes | yes | yes |
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
@@ -231,6 +231,8 @@ build that has a spinel-mrbgem of its own.
 - On a real board, an M5Stack CoreS3, [stackchan-picoruby](https://github.com/minishibakobo/stackchan-picoruby) speaks with
   kana-c-mini and Koyori-TTS Nano, wrapped by c-mrbgem with an adapter of its own. The examples here have run on none.
 - QEMU says nothing about speed, sound or peripherals.
+- The QEMU column and the sizes below ran with Koyori-TTS Nano 2.0.2. The code that the commit in `examples/koyori` compiles
+  for the ESP32-S3 is the same.
 
 ## Cost
 
@@ -272,18 +274,19 @@ ruby c-mrbgem.rb $LIVE_ROOT/include/live.h examples/live/live_adapter.h \
 
 ```sh
 bundle install
-bundle exec rake test
+rake lint test
 ```
+
+`rake` and [`picorake`](https://github.com/minishibakobo/picorake) run the same tasks. The gems go to `.bundle/gems`, and
+`.ruby-version` names the CRuby. `rake test` runs the tests side by side in processes of their own.
 
 `test_picoruby_integration.rb` builds PicoRuby with the gems and runs a program for each, when these are set:
-`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL`, `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT`, `CJSON_ROOT`,
-`KANA_ROOT` and `KOYORI_ROOT`.
+`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL_MRBGEM`, for the builds through spinel `SPINEL`, and for the examples
+`LIVE_ROOT` (`components/live` of openai-live-esp32), `CJSON_ROOT`, `KANA_ROOT` and `KOYORI_ROOT`. A test that lacks one is
+omitted.
 
-Each run builds PicoRuby from nothing, once for each VM and way of binding, so let [ccache](https://ccache.dev) keep the
-objects between runs:
-
-```sh
-CC="ccache clang" bundle exec rake test
-```
+Each PicoRuby build stays in `.cache/builds/`, under a digest of all it reads: the written gems, the build config, the
+PicoRuby checkout, `lib/`, `examples/`, spinel, spinel-mrbgem, the compilers' versions, Ruby and the compiler variables of the environment. A
+test builds again only when one of them differs. Delete `.cache/builds/` to free the space.
 
 The code here is under the MIT License. The libraries it fetches keep their own.

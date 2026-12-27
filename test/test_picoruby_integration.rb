@@ -1,8 +1,7 @@
 require "test_helper"
-require "etc"
+require "picoruby_build"
 
 class TestPicorubyIntegration < Test::Unit::TestCase
-  ROOT = ENV.fetch("PICORUBY_ROOT", "")
   LIVE = ENV.fetch("LIVE_ROOT", "")
   CJSON = ENV.fetch("CJSON_ROOT", "")
   KANA = ENV.fetch("KANA_ROOT", "")
@@ -28,38 +27,7 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   RUBY
   EXPECTED = "true\ntrue\nfalse\n3.5\nn=7\nnil\nbcd7\nno=7\n3.0\n1.5\n7\nTypeError\n"
 
-  VMS = {
-    mruby: ["picoruby", <<~RUBY],
-      conf.cc.defines.concat(%w[MRB_INT64 MRB_NO_BOXING MRB_UTF8_STRING])
-      conf.picoruby(alloc_estalloc: false)
-      conf.gembox "minimum"
-      conf.gem core: "picoruby-bin-picoruby"
-    RUBY
-    mrubyc: ["femtoruby", <<~RUBY]
-      conf.cc.defines.concat(%w[PICORB_INT64 MRBC_TICK_UNIT=4 MRBC_TIMESLICE_TICK_COUNT=3 MRBC_USE_STRING_UTF8])
-      conf.femtoruby
-      conf.gembox "minimum"
-      conf.gem core: "picoruby-require"
-    RUBY
-  }.freeze
-
-  class << self
-    # The directory that holds every build of this run.
-    attr_reader :dir
-
-    def startup
-      @dir = File.realpath(Dir.mktmpdir)
-      @builds = {}
-    end
-
-    def shutdown = FileUtils.rm_rf(@dir)
-
-    # What the block returns, called once for each +key+.
-    #: (Array[Symbol]) { () -> Array[untyped] } -> Array[untyped]
-    def build(key) = @builds[key] ||= yield
-  end
-
-  VMS.keys.product([[], ["--direct"]]).each do |vm, way|
+  PicoRubyBuild::VMS.keys.product([[], ["--direct"]]).each do |vm, way|
     define_method(["test_c_code_runs_on_#{vm}", *way].join) do
       assert_equal EXPECTED, run_with_gems(vm, way, %w[counter], PROGRAM)
     end
@@ -85,11 +53,10 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     end
   end
 
-  VMS.each_key do |vm|
+  PicoRubyBuild::VMS.each_key do |vm|
     define_method("test_the_speech_example_is_one_line_of_a_build_config_on_#{vm}") do
-      omit("PICORUBY_ROOT is required") if ROOT.empty?
-      picoruby = self.class.build([vm, :speech]) { build(vm, "#{self.class.dir}/#{vm}-speech", [SPEECH_EXAMPLE]) }
-      assert_speech run_program(vm, picoruby, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
+      omit("PICORUBY_ROOT is required") if PicoRubyBuild::ROOT.empty?
+      assert_speech run_program(vm, PicoRubyBuild.build(vm) { [SPEECH_EXAMPLE] }, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
     end
   end
 
@@ -100,13 +67,15 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   # What +program+ prints on +vm+ with the gems +names+. One build for each +vm+ and +way+ holds every gem of #gems.
   #: (Symbol, Array[String], Array[String], String) -> String
   def run_with_gems(vm, way, names, program)
-    omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
-    picoruby = self.class.build([vm, *way]) do
-      dir = ["#{self.class.dir}/#{vm}", *way].join
-      gems.each { |name, args| capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir, *way]) } }
-      build(vm, dir, gems.keys.map { "#{dir}/picoruby-#{_1}" })
+    omit("SPINEL_MRBGEM and PICORUBY_ROOT are required") if PicoRubyBuild::ROOT.empty? || !ENV["SPINEL_MRBGEM"]
+    omit("SPINEL is required") if way.empty? && !ENV["SPINEL"]
+    command = PicoRubyBuild.build(vm) do |dir|
+      gems.map do |name, args|
+        capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir, *way]) }
+        "#{dir}/picoruby-#{name}"
+      end
     end
-    run_program(vm, picoruby, names, program)
+    run_program(vm, command, names, program)
   end
 
   # The command line's arguments for each gem whose library is there, by the gem's name.
@@ -140,7 +109,8 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   # The directory of the dictionary and the program that the kana example's prepare.rb writes.
   #: () -> String
   def kana_dir
-    dir = "#{self.class.dir}/kana"
+    @tmp ||= File.realpath(Dir.mktmpdir)
+    dir = "#{@tmp}/kana"
     unless File.directory?(dir)
       Dir.mkdir(dir)
       system(RbConfig.ruby, "#{KANA_EXAMPLE}/prepare.rb", KANA, dir, exception: true)
@@ -148,29 +118,17 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     dir
   end
 
-  # Builds PicoRuby for +vm+ in +dir+ with the gems in the directories +gems+. Returns the executable, whether the
-  # build succeeded, and what it printed.
-  #: (Symbol, String, Array[String]) -> [String, bool, String]
-  def build(vm, dir, gems)
-    bin, config = VMS.fetch(vm)
-    FileUtils.mkdir_p(dir)
-    File.write("#{dir}/build.rb", <<~CONFIG)
-      MRuby::Build.new do |conf|
-        conf.toolchain
-        conf.cc.defines << "PICORB_PLATFORM_POSIX"
-      #{config.gsub(/^/, '  ')}#{gems.map { "  conf.gem gemdir: #{_1.inspect}\n" }.join}end
-    CONFIG
-    out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build" }, "rake", "-j#{Etc.nprocessors}", chdir: ROOT)
-    ["#{dir}/build/host/bin/#{bin}", status.success?, out]
+  def teardown
+    FileUtils.rm_rf(@tmp) if @tmp
   end
 
-  # What +program+ prints on +picoruby+, a result of #build. On mruby/c it requires +names+ first.
-  #: (Symbol, [String, bool, String], Array[String], String) -> String
-  def run_program(vm, picoruby, names, program)
-    bin, built, log = picoruby
-    assert built, log.lines.last(30).join
-    path = "#{self.class.dir}/prog.rb"
-    File.write(path, (vm == :mrubyc ? names.map { %(require "#{_1}"\n) }.join : "") + program)
-    Open3.capture2e(bin, path).first
+  # What +program+ prints on +command+, a PicoRuby for +vm+. On mruby/c it requires +names+ first.
+  #: (Symbol, String, Array[String], String) -> String
+  def run_program(vm, command, names, program)
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/prog.rb"
+      File.write(path, (vm == :mrubyc ? names.map { %(require "#{_1}"\n) }.join : "") + program)
+      Open3.capture2e(command, path).first
+    end
   end
 end

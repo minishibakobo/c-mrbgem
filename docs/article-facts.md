@@ -15,7 +15,7 @@ CやC++のライブラリを、短い`mrbgem.rake`を書くだけでPicoRubyか�
 
 c-mrbgemの紹介に載せるcodeは、`README.md`の「Quick start」のskillの呼び方と、「Wrap a library by hand」の`mrbgem.rake`、build_configの1行、Rubyの1行。日本語の読み上げは別の話題として分け、案内する先は`examples/speech/README.md`。
 
-## 開発の流れ (2026-12-26)
+## 開発の流れ
 
 - きっかけは、OpenAIのopenai-live-esp32をmrbgemにしたいが、1つずつ作るのは大変、という話。
 - 最初はspinel (RubyをCにcompileするcompiler) 経由で動かした。gemごとにruntimeが入り、3つで約470 KB増えた。spinelを外した形では約26 KB。
