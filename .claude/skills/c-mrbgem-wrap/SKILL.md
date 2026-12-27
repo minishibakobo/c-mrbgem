@@ -58,7 +58,6 @@ headerに無いことは、ライブラリの実装、README、test、sampleを�
 
 gemの無い時と比べて、firmwareのサイズ、静的RAM (`size -A`の`.data`と`.bss`)、呼び出しの時間を測ってから直す。
 
-- `direct: false`か、コマンドラインで`--direct`なしに作っていたら、spinelを通さずCを直接呼ぶ形に直す。前後で4のprogramの出力を`diff`する。
 - 呼ぶ回数が多いなら、loopをadapterに移し、1回の呼び出しでまとめて返す。
 - 静的RAMが多いなら、adapterのbufferを減らすか、1つを使い回す。
 

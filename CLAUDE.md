@@ -3,9 +3,9 @@
 CとC++の公開headerを読み、PicoRubyのbuildの途中でmrbgemを書くtool。使い方、渡せる型、確かめた範囲は`README.md`。
 
 - `lib/c_mrbgem/header.rb` — headerをclangのASTで読み、渡せる関数、渡せない関数と理由、enumの定数にする
-- `lib/c_mrbgem/kernel.rb` — Rubyから見える名前と定数。spinel経由の時の`ffi_func`とmodule method
+- `lib/c_mrbgem/kernel.rb` — Rubyから見えるmodule、method名、定数
 - `lib/c_mrbgem/sources.rb` — gemに入れるCとC++と、それがincludeするheader。`c/`に元の並びで置く。`src/`に`.cpp`を置くと、mrubyがVM全体をC++の例外に切り替えるため
-- `lib/c_mrbgem/direct.rb` — spinelを使わず、Cを直接呼ぶtyped entryとbindingのgem
+- `lib/c_mrbgem/entries.rb` — Cを直接呼ぶtyped entry。spinel-mrbgemの契約に合わせ、bindingとheaderはspinel-mrbgemが書く
 - `lib/c_mrbgem/gem.rb` — gemのdirectoryを書く
 - `lib/c_mrbgem/build.rb` — `mrbgem.rake`から呼ぶ`CMrbgem::Build` (`gem`、`fetch`、`dir`)
 - `lib/c_mrbgem/cli.rb` — コマンドライン

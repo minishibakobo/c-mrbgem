@@ -1,5 +1,4 @@
 require "fileutils"
-require "tmpdir"
 
 module CMrbgem
   # Writes the mrbgem directory.
@@ -14,42 +13,42 @@ module CMrbgem
       spec.build.linker.libraries << (RUBY_PLATFORM.include?("darwin") ? "c++" : "stdc++")
     RUBY
 
-    # Writes `picoruby-<name>/` under +out_dir+ and returns its path: spinel-mrbgem's gem of +kernel+, with
-    # the C of +sources+ and the enum constants added. +direct+, a Direct, writes the gem in spinel-mrbgem's place.
-    #: (Kernel, Sources, String, name: String, license: String, ?direct: Direct?, ?tool: String?) -> String
-    def write(kernel, sources, out_dir, name:, license:, direct: nil, tool: ENV["SPINEL_MRBGEM"])
-      files = sources.files
+    # Writes `picoruby-<name>/` under +out_dir+ and returns its path: the typed entries of +kernel+, spinel-mrbgem's
+    # binding and header for them, the C of +sources+ and the enum constants. Its build needs no spinel-mrbgem.
+    #: (Kernel, Sources, String, name: String, license: String, ?libs: Array[String], ?defines: Array[String], ?tool: String?) -> String
+    def write(kernel, sources, out_dir, name:, license:, libs: [], defines: [], tool: ENV["SPINEL_MRBGEM"])
       load_tool(tool)
+      entries = Entries.new(kernel, name:)
+      files = {
+        "include/spinel_mrbgem/#{name}.h" => SpinelMrbgem::Glue.header(entries.library),
+        "src/#{name}_binding.c" => SpinelMrbgem::Binding.render(entries.library),
+        "src/#{name}_entries.c" => entries.source,
+        "mrblib/#{name}.rb" => kernel.constants,
+        "mrbgem.rake" => rake(name, license, libs:, defines:, sources: sources.objects),
+        **sources.files
+      }
       dir = File.join(out_dir, "picoruby-#{name}")
-      direct ? direct.write(dir, license:) : pack(kernel, out_dir, name:, license:)
+      FileUtils.rm_rf(dir)
       files.each do |target, text|
         FileUtils.mkdir_p(File.dirname(File.join(dir, target)))
         File.binwrite(File.join(dir, target), text)
       end
-      compile(File.join(dir, "mrbgem.rake"), sources.objects)
-      File.write(File.join(dir, "mrblib", "#{name}_constants.rb"), kernel.constants)
       dir
     end
 
-    # Makes the mrbgem.rake at +path+ build +sources+, C++ among them for the target of the build's C compiler.
-    #: (String, Array[String]) -> void
-    def compile(path, sources)
-      return if sources.empty?
-      objects = "  spec.objs.concat(#{sources.inspect}.map { spec.objfile(File.join(spec.build_dir, _1.pathmap(\"%X\"))) })\n"
-      cxx = sources.any? { Sources::CXX.include?(File.extname(_1)) } ? CXX : ""
-      File.write(path, File.read(path).sub(/^end\n\z/) { "#{objects}#{cxx}end\n" })
-    end
-
-    # Has spinel-mrbgem write the gem of +kernel+.
-    #: (Kernel, String, name: String, license: String) -> void
-    def pack(kernel, out_dir, name:, license:)
-      Dir.mktmpdir do |tmp|
-        path = File.join(tmp, "#{name}.rb")
-        File.write(path, kernel.source)
-        SpinelMrbgem::CLI.run([path, *kernel.entries, "-o", name, "-d", out_dir, "--license", license])
-      rescue SpinelMrbgem::Error => e
-        raise Error, e.message
-      end
+    # The mrbgem.rake that builds +sources+, C++ among them for the target of the build's C compiler.
+    #: (String, String, libs: Array[String], defines: Array[String], sources: Array[String]) -> String
+    def rake(name, license, libs:, defines:, sources:)
+      objects = "  spec.objs.concat(#{sources.inspect}.map { spec.objfile(File.join(spec.build_dir, _1.pathmap(\"%X\"))) })\n" unless sources.empty?
+      <<~RUBY
+        MRuby::Gem::Specification.new(#{"picoruby-#{name}".inspect}) do |spec|
+          spec.license = #{license.inspect}
+          spec.author = "c-mrbgem"
+          spec.summary = #{"#{name}: C called from Ruby".inspect}
+          spec.cc.defines.concat(#{defines.inspect})
+          spec.build.linker.libraries.concat(#{libs.inspect} - spec.build.linker.libraries)
+        #{objects}#{CXX if sources.any? { Sources::CXX.include?(File.extname(_1)) }}end
+      RUBY
     end
 
     # Loads spinel-mrbgem from its checkout +root+, unless the process has loaded one.

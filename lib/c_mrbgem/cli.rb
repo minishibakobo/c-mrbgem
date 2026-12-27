@@ -1,9 +1,9 @@
 module CMrbgem
-  # `c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]`
+  # `c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]`
   module CLI
     module_function
 
-    USAGE = "usage: c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]".freeze
+    USAGE = "usage: c-mrbgem <header.h>... [--source file.c]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]".freeze
 
     FLAGS = { "-o" => :name, "-d" => :out_dir, "--prefix" => :prefix, "--license" => :license,
               "--source" => :sources, "-I" => :includes, "-D" => :defines, "--lib" => :libs }.freeze
@@ -16,9 +16,8 @@ module CMrbgem
       header = Header.new(opts[:headers], **search)
       header.skipped.each { warn "left out #{_1.name}: #{_1.reason}" }
       raise Error, "#{opts[:headers].join(', ')} has no function that crosses" if header.functions.empty?
-      kernel = Kernel.new(header, prefix: opts[:prefix], **opts.slice(:name, :libs, :defines))
-      direct = Direct.new(kernel, **opts.slice(:name, :libs, :defines)) if opts[:direct]
-      Gem.write(kernel, Sources.new(opts[:sources], **search), opts[:out_dir], direct:, **opts.slice(:name, :license))
+      kernel = Kernel.new(header, **opts.slice(:name, :prefix))
+      Gem.write(kernel, Sources.new(opts[:sources], **search), opts[:out_dir], **opts.slice(:name, :license, :libs, :defines))
       header.functions.each { puts "#{kernel.mod}.#{kernel.methods[_1.name]}(#{_1.params.map(&:name).join(', ')})" }
       0
     end
@@ -30,7 +29,6 @@ module CMrbgem
       while (arg = args.shift)
         arg, joined = arg[0, 2], arg[2..] if arg.match?(/\A-[ID]./)
         next opts[:headers] << arg unless arg.start_with?("-")
-        next opts[:direct] = true if arg == "--direct"
         key = FLAGS[arg] or raise Error, "unknown option #{arg}\n#{USAGE}"
         value = joined || args.shift or raise Error, "#{arg} needs a value\n#{USAGE}"
         joined = nil

@@ -183,7 +183,6 @@ CMrbgem::Build.gem("name",
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
 | `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `0e97a3f` and `eaa6e87` have been tried |
-| `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
 
 ## Boards
 
@@ -234,28 +233,22 @@ build that has a spinel-mrbgem of its own.
 
 ## Cost
 
-The binding calls the C directly, or through [spinel](https://github.com/matz/spinel), which compiles Ruby to C. The Ruby
-methods are the same. Three gems add to an ESP32-S3 firmware (ESP-IDF v5.5.4, mruby VM), their C included:
+The binding calls the C function itself, so a gem costs its library and a small binding for each function. Three gems
+(`examples/live`, one over ESP-IDF calls, and the C of the tests) add 26,192 bytes to the image of an ESP32-S3 firmware
+(ESP-IDF v5.5.4, mruby VM), their C included.
 
-| | Image |
-|---|---|
-| `direct: true`, the default of `Build.gem` | 26,192 bytes |
-| `direct: false`, through spinel | 469,936 bytes |
-
-Through spinel, each gem carries a copy of spinel's runtime, and its build needs the environment variable `SPINEL`, the
-path of a spinel built at the commit in spinel-mrbgem's `spinel.pin`. The command line below builds through
-spinel unless `--direct` is given.
+To compile Ruby, and not C, into a gem, use [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem).
 
 ## The command line
 
 The same gem can be written once, to look at or to build elsewhere:
 
 ```sh
-SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source levenshtein.c -o levenshtein -d build --direct
+SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source levenshtein.c -o levenshtein -d build
 ```
 
 ```
-c-mrbgem <header.h>... [--source file]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]
+c-mrbgem <header.h>... [--source file]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]
 ```
 
 `examples/live` is built from the command line:
@@ -265,7 +258,7 @@ LIVE_ROOT=/path/to/openai-live-esp32/components/live
 CJSON_ROOT=/path/to/cJSON
 ruby c-mrbgem.rb $LIVE_ROOT/include/live.h examples/live/live_adapter.h \
   --source $LIVE_ROOT/live.c --source examples/live/live_adapter.c --source $CJSON_ROOT/cJSON.c \
-  -I $LIVE_ROOT/include -I $CJSON_ROOT -I examples/live -o live -d build --license Apache-2.0 --direct
+  -I $LIVE_ROOT/include -I $CJSON_ROOT -I examples/live -o live -d build --license Apache-2.0
 ```
 
 ## Development
@@ -276,10 +269,10 @@ bundle exec rake test
 ```
 
 `test_picoruby_integration.rb` builds PicoRuby with the gems and runs a program for each, when these are set:
-`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL`, `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT`, `CJSON_ROOT`,
+`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT`, `CJSON_ROOT`,
 `KANA_ROOT` and `KOYORI_ROOT`.
 
-Each run builds PicoRuby from nothing, once for each VM and way of binding, so let [ccache](https://ccache.dev) keep the
+Each run builds PicoRuby from nothing, once for each VM, so let [ccache](https://ccache.dev) keep the
 objects between runs:
 
 ```sh

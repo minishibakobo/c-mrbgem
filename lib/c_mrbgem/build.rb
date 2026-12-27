@@ -29,15 +29,14 @@ module CMrbgem
     # Writes `picoruby-<name>` into the current build and defines it as the gem of the mrbgem.rake that calls this.
     # The arguments are the command line's; +tool+ is a checkout of spinel-mrbgem. A file is rewritten only when
     # its bytes differ.
-    #: (String, headers: Array[String], tool: String, ?sources: Array[String], ?includes: Array[String], ?defines: Array[String], ?libs: Array[String], ?prefix: String, ?license: String, ?direct: bool) -> void
-    def gem(name, headers:, tool:, sources: [], includes: [], defines: [], libs: [], prefix: "#{name}_", license: "MIT", direct: true)
+    #: (String, headers: Array[String], tool: String, ?sources: Array[String], ?includes: Array[String], ?defines: Array[String], ?libs: Array[String], ?prefix: String, ?license: String) -> void
+    def gem(name, headers:, tool:, sources: [], includes: [], defines: [], libs: [], prefix: "#{name}_", license: "MIT")
       target = File.join(dir("gems"), "picoruby-#{name}")
       Dir.mktmpdir do |tmp|
         header = Header.new(headers, includes:, defines:)
         header.skipped.each { warn "c-mrbgem: left out #{_1.name}: #{_1.reason}" }
-        kernel = Kernel.new(header, name:, prefix:, libs:, defines:)
-        direct &&= Direct.new(kernel, name:, libs:, defines:)
-        written = Gem.write(kernel, Sources.new(sources, includes:, defines:), tmp, name:, license:, direct: direct || nil, tool:)
+        kernel = Kernel.new(header, name:, prefix:)
+        written = Gem.write(kernel, Sources.new(sources, includes:, defines:), tmp, name:, license:, libs:, defines:, tool:)
         SpinelMrbgem::Mrbgem.sync(written, target)
       end
       load File.join(target, "mrbgem.rake")

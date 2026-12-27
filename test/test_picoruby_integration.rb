@@ -59,29 +59,29 @@ class TestPicorubyIntegration < Test::Unit::TestCase
     def build(key) = @builds[key] ||= yield
   end
 
-  VMS.keys.product([[], ["--direct"]]).each do |vm, way|
-    define_method(["test_c_code_runs_on_#{vm}", *way].join) do
-      assert_equal EXPECTED, run_with_gems(vm, way, %w[counter], PROGRAM)
+  VMS.each_key do |vm|
+    define_method("test_c_code_runs_on_#{vm}") do
+      assert_equal EXPECTED, run_with_gems(vm, %w[counter], PROGRAM)
     end
 
-    define_method(["test_the_live_example_runs_on_#{vm}", *way].join) do
+    define_method("test_the_live_example_runs_on_#{vm}") do
       omit("LIVE_ROOT and CJSON_ROOT are required") if LIVE.empty? || CJSON.empty?
-      assert_equal File.read("#{EXAMPLE}/prog.out"), run_with_gems(vm, way, %w[live], File.read("#{EXAMPLE}/prog.rb"))
+      assert_equal File.read("#{EXAMPLE}/prog.out"), run_with_gems(vm, %w[live], File.read("#{EXAMPLE}/prog.rb"))
     end
 
-    define_method(["test_the_kana_example_runs_on_#{vm}", *way].join) do
+    define_method("test_the_kana_example_runs_on_#{vm}") do
       omit("KANA_ROOT is required") if KANA.empty?
-      assert_equal "true\n65 readings, 0 wrong\n", run_with_gems(vm, way, %w[kana], File.read("#{kana_dir}/prog.rb"))
+      assert_equal "true\n65 readings, 0 wrong\n", run_with_gems(vm, %w[kana], File.read("#{kana_dir}/prog.rb"))
     end
 
-    define_method(["test_the_koyori_example_runs_on_#{vm}", *way].join) do
+    define_method("test_the_koyori_example_runs_on_#{vm}") do
       omit("KOYORI_ROOT is required") if KOYORI.empty?
-      assert_equal File.read("#{KOYORI_EXAMPLE}/prog.out"), run_with_gems(vm, way, %w[koyori], File.read("#{KOYORI_EXAMPLE}/prog.rb"))
+      assert_equal File.read("#{KOYORI_EXAMPLE}/prog.out"), run_with_gems(vm, %w[koyori], File.read("#{KOYORI_EXAMPLE}/prog.rb"))
     end
 
-    define_method(["test_the_speech_example_runs_on_#{vm}", *way].join) do
+    define_method("test_the_speech_example_runs_on_#{vm}") do
       omit("KANA_ROOT and KOYORI_ROOT are required") if KANA.empty? || KOYORI.empty?
-      assert_speech run_with_gems(vm, way, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
+      assert_speech run_with_gems(vm, %w[kana koyori], File.read("#{SPEECH_EXAMPLE}/prog.rb"))
     end
   end
 
@@ -97,13 +97,13 @@ class TestPicorubyIntegration < Test::Unit::TestCase
   #: (String) -> void
   def assert_speech(out) = assert_equal(File.read("#{SPEECH_EXAMPLE}/prog.out"), out.gsub(/^\h{4,}\n/, ""))
 
-  # What +program+ prints on +vm+ with the gems +names+. One build for each +vm+ and +way+ holds every gem of #gems.
-  #: (Symbol, Array[String], Array[String], String) -> String
-  def run_with_gems(vm, way, names, program)
-    omit("SPINEL, SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL"] || !ENV["SPINEL_MRBGEM"]
-    picoruby = self.class.build([vm, *way]) do
-      dir = ["#{self.class.dir}/#{vm}", *way].join
-      gems.each { |name, args| capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir, *way]) } }
+  # What +program+ prints on +vm+ with the gems +names+. One build for each +vm+ holds every gem of #gems.
+  #: (Symbol, Array[String], String) -> String
+  def run_with_gems(vm, names, program)
+    omit("SPINEL_MRBGEM and PICORUBY_ROOT are required") if ROOT.empty? || !ENV["SPINEL_MRBGEM"]
+    picoruby = self.class.build([vm]) do
+      dir = "#{self.class.dir}/#{vm}"
+      gems.each { |name, args| capture_output { CMrbgem::CLI.run([*args, "-o", name, "-d", dir]) } }
       build(vm, dir, gems.keys.map { "#{dir}/picoruby-#{_1}" })
     end
     run_program(vm, picoruby, names, program)
