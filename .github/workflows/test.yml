@@ -1,0 +1,85 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PICORUBY_REF: 09dbb9d040f47916896aae265a44b62241381e14
+      LIVE_REF: 4d7aacd963479d09f14b685946e8e4d0c42b8fa2
+      CJSON_REF: 6d9f2443ab071f86e5d9b43025a40929ec41c46c
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec rake lint
+      # The commits of spinel-mrbgem, kana-c-mini and Koyori-TTS Nano are those of examples/
+      - name: Fetch the libraries
+        run: |
+          libs="$RUNNER_TEMP/libs"
+          fetch() {
+            git init -q "$libs/$1"
+            git -C "$libs/$1" fetch -q --depth 1 "$2" "$3"
+            git -C "$libs/$1" checkout -q FETCH_HEAD
+          }
+          commit() { grep -oE "$1\", \"[0-9a-f]{40}" "$2" | grep -oE '[0-9a-f]{40}$'; }
+          fetch live https://github.com/openai/openai-live-esp32 "$LIVE_REF"
+          fetch cjson https://github.com/DaveGamble/cJSON "$CJSON_REF"
+          fetch kana https://github.com/kyoro/kana-c-mini "$(commit kana-c-mini examples/kana/mrbgem.rake)"
+          fetch koyori https://github.com/yossy79/Koyori-TTS-Nano "$(commit Koyori-TTS-Nano examples/koyori/mrbgem.rake)"
+          fetch spinel-mrbgem https://github.com/minishibakobo/spinel-mrbgem "$(commit spinel-mrbgem examples/kana/mrbgem.rake)"
+          {
+            echo "LIVE_ROOT=$libs/live/components/live"
+            echo "CJSON_ROOT=$libs/cjson"
+            echo "KANA_ROOT=$libs/kana"
+            echo "KOYORI_ROOT=$libs/koyori"
+            echo "SPINEL_MRBGEM=$libs/spinel-mrbgem"
+            echo "SPINEL_REF=$(cat "$libs/spinel-mrbgem/spinel.pin")"
+            echo "SPINEL=$HOME/spinel/spinel"
+            echo "PICORUBY_ROOT=$HOME/picoruby"
+          } >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        id: spinel
+        with:
+          path: ~/spinel
+          key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ env.SPINEL_REF }}
+      - if: steps.spinel.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$HOME/spinel"
+          git -C "$HOME/spinel" fetch -q --depth 1 https://github.com/matz/spinel "$SPINEL_REF"
+          git -C "$HOME/spinel" checkout -q FETCH_HEAD
+          make -C "$HOME/spinel" deps
+          make -C "$HOME/spinel" -j"$(nproc)"
+      - uses: actions/cache@v5
+        id: picoruby
+        with:
+          path: ~/picoruby
+          key: picoruby-source-${{ env.PICORUBY_REF }}
+      - if: steps.picoruby.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$HOME/picoruby"
+          git -C "$HOME/picoruby" fetch -q --depth 1 https://github.com/picoruby/picoruby "$PICORUBY_REF"
+          git -C "$HOME/picoruby" checkout -q FETCH_HEAD
+          git -C "$HOME/picoruby" submodule update -q --init --recursive --depth 1
+      - run: sudo apt-get update && sudo apt-get install -y ccache
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.PICORUBY_REF }}-${{ env.SPINEL_REF }}-${{ hashFiles('lib/**', 'examples/**', 'test/**') }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-
+      - name: Test
+        shell: bash
+        env:
+          CCACHE_MAXSIZE: 500M
+        run: |
+          PATH="/usr/lib/ccache:$PATH" bundle exec rake test 2>&1 | tee "$RUNNER_TEMP/test.log"
+          grep -q ', 0 omissions,' "$RUNNER_TEMP/test.log" || { echo "::error::a test was omitted; every tool it needs is here"; exit 1; }
