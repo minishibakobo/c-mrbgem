@@ -52,7 +52,7 @@ my-project/
    CMrbgem::Build.gem("levenshtein",
      headers: ["#{lib}/levenshtein.h"],
      sources: ["#{lib}/levenshtein.c"],
-     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "1ec4bef1aa93e71b763a8834e0234145152039c6"))
+     tool: CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "c5b55d6ee5a2e48f02e0fd56270b058248d6aadf"))
    ```
 
 3. Add the gem to `build_config.rb`, and build PicoRuby.
@@ -78,6 +78,27 @@ On mruby the module is there when the VM starts. On mruby/c, `require "levenshte
 lib = "/path/to/your-library"
 ```
 
+### A static library
+
+A library that comes as a `.a` file, or is written in another language, is wrapped by its C header. This is a Rust crate
+built as a `staticlib`, whose functions are `extern "C"`:
+
+```ruby
+CMrbgem::Build.gem("words",
+  headers: ["#{__dir__}/words.h"],
+  archives: ["#{__dir__}/#{MRuby::Build.current.name}/libwords.a"],
+  tool: ...)
+```
+
+c-mrbgem does not build the `.a`. It must be for the target of the PicoRuby build, so a project with a host build and a
+board build has one for each. What the library's language needs at the link goes in `libs:`, such as `stdc++` for C++, or `c++`
+on macOS.
+
+The gem's objects and what they use of the `.a` are linked into one object that shows only the gem's own functions. So
+two libraries with functions of the same name, or two of the same language, do not collide, and a firmware that links
+only `libmruby.a`, such as an ESP-IDF one, gets the library with it.
+
+## Requirements
 ## Requirements
 
 - Ruby 3.2 or later, `git`, and `clang` to read the headers, on the machine that builds PicoRuby. A cross compiler
@@ -101,7 +122,7 @@ While PicoRuby is being built, `CMrbgem::Build.gem`
 
 1. has clang parse the headers, and takes the functions and enum constants they declare;
 2. writes the binding for each function whose types it can convert, for mruby and mruby/c;
-3. has clang list the headers that the sources include, and copies both into the build directory;
+3. has clang list the headers that the sources include, and copies both, and the static libraries, into the build directory;
 4. hands the result to the build, as an ordinary mrbgem.
 
 What is left for `mrbgem.rake` is what no header says: where the library is, and which of its files to use.
@@ -179,11 +200,18 @@ CMrbgem::Build.gem("name",
 |---|---|
 | `headers:` | the headers whose functions and enum constants Ruby gets. What they include is read for its types only |
 | `sources:` | `.c`, `.cc`, `.cpp` and `.cxx` files to build into the gem, with the headers they include. Leave it out when the firmware links the C |
+| `archives:` | [static libraries](#a-static-library), `.a` files, to build into the gem |
 | `includes:`, `defines:`, `libs:` | include directories, macros, and libraries to link |
 | `prefix:` | what the Ruby names leave out; `<name>_` when not given |
 | `license:` | `spec.license` |
-| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. The commit in [step 2](#wrap-a-library-by-hand) is the one the tests ran with |
-| `direct:` | `true` when not given, which is the smaller one; `false` builds through spinel (see [Cost](#cost)) |
+| `tool:` | a checkout of spinel-mrbgem. When the build has already loaded a spinel-mrbgem, that one is used. `archives:` needs `b11ad25` or later |
+
+### For a caller other than the VM
+
+`CMrbgem::Build.entries(spec, name, dir:, headers:, tool:, ...)` builds the same C without a binding, inside the spec block of
+another gem. It returns the functions as spinel-mrbgem's `Library`, one object, and the include directory of the header that
+declares them. The object holds a copy of the C of its own, with its own static variables.
+[picoruby-multicore](https://github.com/minishibakobo/picoruby-multicore) runs C on another core this way.
 
 ## Boards
 
@@ -219,12 +247,15 @@ PicoRuby 4.1.0.
 |---|---|---|---|
 | levenshtein.c, as above | from git | from git; on macOS from a local directory | no |
 | the small C library of the tests | yes | yes | yes |
+| two C++ static libraries with functions of the same names | yes | yes | one behind the VM, one on the other core |
+| a Rust static library (`std`, a caught panic) | yes | yes | no |
 | `examples/live` | yes | yes | yes |
 | `examples/kana`, 65 readings of kana-c-mini's own table | all right | all right | all right |
 | `examples/koyori` | yes | yes | yes |
 | `examples/speech` | yes | yes | yes |
 
-- The host columns hold on macOS too, with Xcode's clang.
+- The host columns hold on macOS too, with Xcode's clang, but for the two rows of static libraries, which have been tried on
+  Linux only (2026-12-27).
 - The skill `c-mrbgem-wrap` was tried on macOS, on mruby, with two libraries that need an adapter:
   [stmr.c](https://github.com/wooorm/stmr.c) and [tiny-regex-c](https://github.com/kokke/tiny-regex-c). Both give the results of
   the library's own test data, 23,531 words and 82 patterns.
@@ -236,28 +267,22 @@ PicoRuby 4.1.0.
 
 ## Cost
 
-The binding calls the C directly, or through [spinel](https://github.com/matz/spinel), which compiles Ruby to C. The Ruby
-methods are the same. Three gems add to an ESP32-S3 firmware (ESP-IDF v5.5.4, mruby VM), their C included:
+The binding calls the C function itself, so a gem costs its library and a small binding for each function. Three gems
+(`examples/live`, one over ESP-IDF calls, and the C of the tests) add 26,192 bytes to the image of an ESP32-S3 firmware
+(ESP-IDF v5.5.4, mruby VM), their C included.
 
-| | Image |
-|---|---|
-| `direct: true`, the default of `Build.gem` | 26,192 bytes |
-| `direct: false`, through spinel | 469,936 bytes |
-
-Through spinel, each gem carries a copy of spinel's runtime, and its build needs the environment variable `SPINEL`, the
-path of a spinel built at the commit in spinel-mrbgem's `spinel.pin`. The command line below builds through
-spinel unless `--direct` is given.
+To compile Ruby, and not C, into a gem, use [spinel-mrbgem](https://github.com/minishibakobo/spinel-mrbgem).
 
 ## The command line
 
 The same gem can be written once, to look at or to build elsewhere:
 
 ```sh
-SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source levenshtein.c -o levenshtein -d build --direct
+SPINEL_MRBGEM=/path/to/spinel-mrbgem ruby c-mrbgem.rb levenshtein.h --source levenshtein.c -o levenshtein -d build
 ```
 
 ```
-c-mrbgem <header.h>... [--source file]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id] [--direct]
+c-mrbgem <header.h>... [--source file]... [--archive lib.a]... [-I dir]... [-D macro]... [--lib name]... [--prefix p] [-o name] [-d out_dir] [--license id]
 ```
 
 `examples/live` is built from the command line:
@@ -267,7 +292,7 @@ LIVE_ROOT=/path/to/openai-live-esp32/components/live
 CJSON_ROOT=/path/to/cJSON
 ruby c-mrbgem.rb $LIVE_ROOT/include/live.h examples/live/live_adapter.h \
   --source $LIVE_ROOT/live.c --source examples/live/live_adapter.c --source $CJSON_ROOT/cJSON.c \
-  -I $LIVE_ROOT/include -I $CJSON_ROOT -I examples/live -o live -d build --license Apache-2.0 --direct
+  -I $LIVE_ROOT/include -I $CJSON_ROOT -I examples/live -o live -d build --license Apache-2.0
 ```
 
 ## Development
@@ -281,12 +306,12 @@ rake lint test
 `.ruby-version` names the CRuby. `rake test` runs the tests side by side in processes of their own.
 
 `test_picoruby_integration.rb` builds PicoRuby with the gems and runs a program for each, when these are set:
-`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL_MRBGEM`, for the builds through spinel `SPINEL`, and for the examples
-`LIVE_ROOT` (`components/live` of openai-live-esp32), `CJSON_ROOT`, `KANA_ROOT` and `KOYORI_ROOT`. A test that lacks one is
-omitted.
+`PICORUBY_ROOT` (a PicoRuby checkout), `SPINEL_MRBGEM`, and for the examples `LIVE_ROOT` (`components/live` of
+openai-live-esp32), `CJSON_ROOT`, `KANA_ROOT` and `KOYORI_ROOT`. The Rust static library needs `rustc`. A test that lacks one
+is omitted.
 
 Each PicoRuby build stays in `.cache/builds/`, under a digest of all it reads: the written gems, the build config, the
-PicoRuby checkout, `lib/`, `examples/`, spinel, spinel-mrbgem, the compilers' versions, Ruby and the compiler variables of the environment. A
+PicoRuby checkout, `lib/`, `examples/`, spinel-mrbgem, the compilers' versions, Ruby and the compiler variables of the environment. A
 test builds again only when one of them differs. Delete `.cache/builds/` to free the space.
 
 The code here is under the MIT License. The libraries it fetches keep their own.

@@ -7,4 +7,4 @@ CMrbgem::Build.gem("koyori",
   sources: ["#{__dir__}/koyori_adapter.cpp", *%w[koyori KoyoriVoice frontend/reading].map { "#{koyori}/src/#{_1}.cpp" }],
   includes: [__dir__, "#{koyori}/src"],
   license: ["MIT", "Apache-2.0", "LicenseRef-Koyori-Model-2.0"],
-  tool: ENV["SPINEL_MRBGEM"] || CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "1ec4bef1aa93e71b763a8834e0234145152039c6"))
+  tool: ENV["SPINEL_MRBGEM"] || CMrbgem::Build.fetch("https://github.com/minishibakobo/spinel-mrbgem", "c5b55d6ee5a2e48f02e0fd56270b058248d6aadf"))

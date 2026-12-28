@@ -14,6 +14,7 @@ c-mrbgemの`README.md`を先に読む。引数、渡せる型、外れる関数�
 
 - URLなら、scratchにcloneして読む。使うcommitは、最新のrelease tagか、無ければ既定branchの先頭を、40桁のshaで決める。
 - 公開header、それを実装するsource、要るmacroとinclude pathを、READMEとbuildの定義 (Makefile、CMakeLists.txt) から選ぶ。testとsampleのsourceは入れない。
+- `.a`で配られるもの、Rustなどほかの言語のものは、C headerと、buildのtargetごとの`.a`を用意し、`archives:`に渡す (READMEの「A static library」)。
 - licenseを確かめ、`license:`に書く。
 - 使う機能が言われていなければ、公開headerの全部を対象にする。
 
@@ -58,7 +59,6 @@ headerに無いことは、ライブラリの実装、README、test、sampleを�
 
 gemの無い時と比べて、firmwareのサイズ、静的RAM (`size -A`の`.data`と`.bss`)、呼び出しの時間を測ってから直す。
 
-- `direct: false`か、コマンドラインで`--direct`なしに作っていたら、spinelを通さずCを直接呼ぶ形に直す。前後で4のprogramの出力を`diff`する。
 - 呼ぶ回数が多いなら、loopをadapterに移し、1回の呼び出しでまとめて返す。
 - 静的RAMが多いなら、adapterのbufferを減らすか、1つを使い回す。
 
