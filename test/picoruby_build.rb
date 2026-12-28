@@ -4,8 +4,8 @@ require "build_cache"
 module PicoRubyBuild
   ROOT = ENV.fetch("PICORUBY_ROOT", "")
   REPO = File.expand_path("..", __dir__)
-  # What a build writes into the checkouts of PicoRuby and spinel, and what no build reads there.
-  GENERATED = %r{\A(\.git|bin|build|lib/pch|fluxpinel/build|test|docs|benchmark)/|\Asrc/version\.c\z|/_autogen_|\.(o|d|a|log)\z}
+  # What a build writes into the checkout of PicoRuby, and what no build reads there.
+  GENERATED = %r{\A(\.git|bin|build|lib/pch|test|docs|benchmark)/|\Asrc/version\.c\z|/_autogen_|\.(o|d|a|log)\z}
 
   VMS = {
     mruby: ["picoruby", <<~RUBY],
@@ -53,14 +53,13 @@ module PicoRubyBuild
     end
   end
 
-  # The digest of PicoRuby, and of spinel and spinel-mrbgem when they are given. The workers of a run take it from the
+  # The digest of PicoRuby, and of spinel-mrbgem when it is given. The workers of a run take it from the
   # process that starts them.
   #: () -> String
   def tools
     ENV["PICORUBY_BUILD_TOOLS"] ||= begin
-      spinel = ENV.fetch("SPINEL", "")
-      trees = [ROOT, *("#{ENV["SPINEL_MRBGEM"]}/lib" if ENV["SPINEL_MRBGEM"]), *(File.dirname(spinel) unless spinel.empty?)]
-      [*trees.map { BuildCache.digest(_1, less: GENERATED) }, *(Digest::SHA256.file(spinel).hexdigest unless spinel.empty?)].join
+      trees = [ROOT, *("#{ENV["SPINEL_MRBGEM"]}/lib" if ENV["SPINEL_MRBGEM"])]
+      trees.map { BuildCache.digest(_1, less: GENERATED) }.join
     end
   end
 end

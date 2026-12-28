@@ -1,37 +1,29 @@
-require "fileutils"
-
 module CMrbgem
-  # A gem that calls the C without spinel: spinel-mrbgem's binding over a C file of typed entries that call
-  # the C functions themselves. Its build needs neither spinel nor spinel-mrbgem.
-  class Direct
+  # The typed entries of a C library: C that calls its functions under spinel-mrbgem's plain C contract, from
+  # which spinel-mrbgem writes the binding and the header.
+  class Entries
     SPINEL = { int: "sp_int", handle: "sp_int", bool: "sp_bool", float: "sp_float", str: "sp_String *", void: "void" }.freeze
 
     C = { int: "int", int8: "int8_t", uint8: "uint8_t", int16: "int16_t", uint16: "uint16_t", int32: "int32_t", uint32: "uint32_t",
           long: "long", size_t: "size_t", bool: "bool", float: "float", double: "double", str: "const char *", void: "void" }.freeze
 
-    #: (Kernel, name: String, ?libs: Array[String], ?defines: Array[String]) -> void
-    def initialize(kernel, name:, libs: [], defines: [])
+    #: (Kernel, name: String) -> void
+    def initialize(kernel, name:)
       @kernel = kernel
       @name = name
-      @libs = libs
-      @defines = defines
     end
 
-    # Writes the gem to +dir+.
-    #: (String, license: String) -> void
-    def write(dir, license:)
-      FileUtils.rm_rf(dir)
-      FileUtils.mkdir_p(%w[src include/spinel_mrbgem mrblib].map { File.join(dir, _1) })
-      File.write(File.join(dir, "include/spinel_mrbgem/#{@name}.h"), SpinelMrbgem::Glue.header(library))
-      File.write(File.join(dir, "src/#{@name}_binding.c"), SpinelMrbgem::Binding.render(library))
-      File.write(File.join(dir, "src/#{@name}_entries.c"), entries)
-      File.write(File.join(dir, "mrblib/#{@name}.rb"), "module #{@kernel.mod}\nend\n")
-      File.write(File.join(dir, "mrbgem.rake"), rake(license))
+    # spinel-mrbgem's Library of the entries, with the members that the loaded version has.
+    #: () -> untyped
+    def library
+      members = { name: @name, kernel_c: "", kernel_h: "", entries: pairs.map(&:last), runtime_dir: "", defines: [],
+                  cflags: [], libs: [], ldflags: [], sources: [], newlib: false, classes: [] }
+      SpinelMrbgem::Library.new(**members.slice(*SpinelMrbgem::Library.members))
     end
 
     # The typed entries, in C.
     #: () -> String
-    def entries
+    def source
       <<~C
         #include <stdlib.h>
         #include <string.h>
@@ -71,14 +63,6 @@ module CMrbgem
       end
     end
 
-    # spinel-mrbgem's Library of the entries, with the members that the loaded version has.
-    #: () -> untyped
-    def library
-      members = { name: @name, kernel_c: "", kernel_h: "", entries: pairs.map(&:last), runtime_dir: "", defines: [],
-                  cflags: [], libs: [], ldflags: [], sources: [], newlib: false, classes: [] }
-      SpinelMrbgem::Library.new(**members.slice(*SpinelMrbgem::Library.members))
-    end
-
     # A string argument that has no NUL after it is copied, and the copy lives until the entry's next call.
     #: (Function, untyped) -> String
     def entry(function, entry)
@@ -98,19 +82,6 @@ module CMrbgem
           return 0;
         }
       C
-    end
-
-    #: (String) -> String
-    def rake(license)
-      <<~RUBY
-        MRuby::Gem::Specification.new(#{"picoruby-#{@name}".inspect}) do |spec|
-          spec.license = #{license.inspect}
-          spec.author = "c-mrbgem"
-          spec.summary = #{"#{@name}: C called from Ruby".inspect}
-          spec.cc.defines.concat(#{@defines.inspect})
-          spec.build.linker.libraries.concat(#{@libs.inspect} - spec.build.linker.libraries)
-        end
-      RUBY
     end
   end
 end

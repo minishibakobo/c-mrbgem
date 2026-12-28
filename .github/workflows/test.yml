@@ -43,22 +43,8 @@ jobs:
             echo "KANA_ROOT=$libs/kana"
             echo "KOYORI_ROOT=$libs/koyori"
             echo "SPINEL_MRBGEM=$libs/spinel-mrbgem"
-            echo "SPINEL_REF=$(cat "$libs/spinel-mrbgem/spinel.pin")"
-            echo "SPINEL=$HOME/spinel/spinel"
             echo "PICORUBY_ROOT=$HOME/picoruby"
           } >> "$GITHUB_ENV"
-      - uses: actions/cache@v5
-        id: spinel
-        with:
-          path: ~/spinel
-          key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ env.SPINEL_REF }}
-      - if: steps.spinel.outputs.cache-hit != 'true'
-        run: |
-          git init -q "$HOME/spinel"
-          git -C "$HOME/spinel" fetch -q --depth 1 https://github.com/matz/spinel "$SPINEL_REF"
-          git -C "$HOME/spinel" checkout -q FETCH_HEAD
-          make -C "$HOME/spinel" deps
-          make -C "$HOME/spinel" -j"$(nproc)"
       - uses: actions/cache@v5
         id: picoruby
         with:
@@ -74,7 +60,7 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.PICORUBY_REF }}-${{ env.SPINEL_REF }}-${{ hashFiles('lib/**', 'examples/**', 'test/**') }}
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.PICORUBY_REF }}-${{ hashFiles('lib/**', 'examples/**', 'test/**') }}
           restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-
       - name: Test
         shell: bash
